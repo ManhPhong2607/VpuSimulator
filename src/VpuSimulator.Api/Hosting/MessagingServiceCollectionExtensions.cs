@@ -4,6 +4,7 @@ using VpuSimulator.Application.Events;
 using VpuSimulator.Application.Identity;
 using VpuSimulator.Application.Interfaces;
 using VpuSimulator.Application.Interfaces.Messaging;
+using VpuSimulator.Application.Interfaces.Metrics;
 using VpuSimulator.Application.Interfaces.Simulation;
 using VpuSimulator.Application.Logging;
 using VpuSimulator.Application.Options;
@@ -26,7 +27,6 @@ public static class MessagingServiceCollectionExtensions
     public static IServiceCollection AddVpuMessaging(this IServiceCollection services, IConfiguration configuration)
     {
         var options = configuration.GetStrict<MessagingOptions>("Messaging");
-
         // Scheduler / mô phỏng: gộp, kiểm tra, dừng ngay nếu sai (FR-CFG-2)
         var schedulerOptions = configuration.GetStrict<SchedulerOptions>("Scheduler");
         var simulationOptions = configuration.GetStrict<SimulationOptions>("Simulation");
@@ -41,6 +41,7 @@ public static class MessagingServiceCollectionExtensions
 
         services.AddSingleton(settings);
         
+        services.AddSingleton<ISimulatorMetrics, PrometheusSimulatorMetrics>();
         services.AddSingleton(sp => new ProfileCatalog(sp.GetRequiredService<SimulationSettings>()));
         services.AddSingleton(sp => new ProfileService(
             sp.GetRequiredService<ProfileCatalog>(),
@@ -68,7 +69,8 @@ public static class MessagingServiceCollectionExtensions
             options.Brokers,
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILoggerFactory>(),
-            sp.GetService<RuntimeLogSettings>()));
+            sp.GetService<RuntimeLogSettings>(),
+            sp.GetRequiredService<ISimulatorMetrics>()));
 
         // Kho lưu trữ correlation liên kết dữ liệu giữa các bài toán (#1 và #6)
         services.AddSingleton(CorrelationOptions.Default);
@@ -112,10 +114,12 @@ public static class MessagingServiceCollectionExtensions
                                 rule = key.RuleName
                             });
                         }
-                    }),
+                    },
+                    metrics: sp.GetRequiredService<ISimulatorMetrics>()),
                 fixedPeriodSeconds: view => DensityPeriod.Resolve(view, sp.GetRequiredService<IRuleHandlerRegistry>()),
                 loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
-                sse: sse);
+                sse: sse,
+                metrics: sp.GetRequiredService<ISimulatorMetrics>());
         });
         services.AddSingleton<IUnitRegistry>(sp => sp.GetRequiredService<UnitRegistry>());
 

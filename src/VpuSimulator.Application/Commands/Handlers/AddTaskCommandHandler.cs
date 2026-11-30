@@ -48,14 +48,14 @@ public sealed class AddTaskCommandHandler : ICommandHandler
 
         if (parsed.Tasks is null)
         {
-            _stats.Increment(CommandStatNames.Malformed);
+            _stats.Reject(appId, CommandStatNames.Malformed);
             _logger.LogWarning("Identity {AppId}: add-task sai định dạng, bỏ qua: {Reason}", appId, parsed.Error);
             return;
         }
 
         if (parsed.Tasks.Count == 0)
         {
-            _stats.Increment(CommandStatNames.Malformed);
+            _stats.Reject(appId, CommandStatNames.Malformed);
             _logger.LogWarning("Identity {AppId}: add-task có task_list rỗng, lệnh thất bại", appId);
             return;
         }
@@ -80,7 +80,7 @@ public sealed class AddTaskCommandHandler : ICommandHandler
             {
                 if (skipped is { Reason: RuleSkipReason.Unsupported, Name: not null })
                 {
-                    _stats.Increment(CommandStatNames.RuleUnsupported(skipped.Name));
+                    _stats.RuleSkipped(appId, skipped.Name);
                 }
             }
 
@@ -103,12 +103,12 @@ public sealed class AddTaskCommandHandler : ICommandHandler
         if (result.TaskId is null)
         {
             // Không có id thì không định danh được task và cũng không có uuid để phát failed.
-            _stats.Increment(CommandStatNames.TasksSkippedNoId);
+            _stats.Reject(context.AppId, CommandStatNames.TasksSkippedNoId);
             _logger.LogWarning("Identity {AppId}: add-task có phần tử bị bỏ qua: {Reason}", context.AppId, result.Error);
             return;
         }
 
-        _stats.Increment(CommandStatNames.TasksFailed);
+        _stats.Reject(context.AppId, CommandStatNames.TasksFailed);
         _logger.LogWarning("Identity {AppId}: task {TaskId} bị từ chối, phát status failed: {Reason}", context.AppId, result.TaskId, result.Error);
         await PublishAsync(context, StatusMessages.TaskFailed(result.TaskId, _time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
     }

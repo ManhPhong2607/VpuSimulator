@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using VpuSimulator.Application.Interfaces;
 using VpuSimulator.Application.Interfaces.Messaging;
+using VpuSimulator.Application.Interfaces.Metrics;
 using VpuSimulator.Application.Logging;
 using VpuSimulator.Application.Options;
 
@@ -17,13 +18,15 @@ public sealed class RabbitMqBrokerFactory : IMessageBrokerFactory
     private readonly IReadOnlyDictionary<string, BrokerTargetOptions> _targets;
     private readonly TimeProvider _time;
     private readonly ILoggerFactory _loggerFactory;
-    private readonly RuntimeLogSettings? _logSettings; 
+    private readonly RuntimeLogSettings? _logSettings;
+    private readonly ISimulatorMetrics? _metrics;
 
     public RabbitMqBrokerFactory(
         IEnumerable<KeyValuePair<string, BrokerTargetOptions>> targets,
         TimeProvider time,
         ILoggerFactory? loggerFactory = null,
-        RuntimeLogSettings? logSettings = null)
+        RuntimeLogSettings? logSettings = null,
+        ISimulatorMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(time);
@@ -33,6 +36,7 @@ public sealed class RabbitMqBrokerFactory : IMessageBrokerFactory
         _time = time;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logSettings = logSettings;
+        _metrics = metrics;
     }
 
     public bool Exists(string brokerName) => !string.IsNullOrWhiteSpace(brokerName) && _targets.ContainsKey(brokerName);
@@ -51,6 +55,7 @@ public sealed class RabbitMqBrokerFactory : IMessageBrokerFactory
             _time,
             _loggerFactory.CreateLogger<RabbitMqBrokerSession>(),
             json: null,
-            logSettings: _logSettings);
+            logSettings: _logSettings,
+            metrics: _metrics);
     }
 }

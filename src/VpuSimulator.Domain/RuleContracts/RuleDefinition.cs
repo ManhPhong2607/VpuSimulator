@@ -1,6 +1,4 @@
-using VpuSimulator.Domain.RuleContracts;
-
-namespace VpuSimulator.Domain;
+namespace VpuSimulator.Domain.RuleContracts;
 
 public sealed record RuleDefinition(
     IRuleHandler Handler,

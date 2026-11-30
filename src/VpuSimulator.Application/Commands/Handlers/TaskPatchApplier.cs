@@ -27,7 +27,7 @@ internal sealed class TaskPatchApplier
 
     public void ReportMalformed(string appId, string command, string reason)
     {
-        _stats.Increment(CommandStatNames.Malformed);
+        _stats.Reject(appId, CommandStatNames.Malformed);
         _logger.LogWarning("Identity {AppId}: {Command} sai định dạng, bỏ qua: {Reason}", appId, command, reason);
     }
 
@@ -73,7 +73,7 @@ internal sealed class TaskPatchApplier
 
         if (string.IsNullOrWhiteSpace(taskId))
         {
-            _stats.Increment(CommandStatNames.TasksSkippedNoId);
+            _stats.Reject(appId, CommandStatNames.TasksSkippedNoId);
             _logger.LogWarning("Identity {AppId}: {Command} có phần tử thiếu 'task' id, bỏ qua", appId, command);
             return;
         }
@@ -93,7 +93,7 @@ internal sealed class TaskPatchApplier
 
         if (result is null)
         {
-            _stats.Increment(CommandStatNames.UpdatesIgnoredNotRunning);
+            _stats.Reject(appId, CommandStatNames.UpdatesIgnoredNotRunning);
             _logger.LogWarning("Identity {AppId}: {Command} cho task {TaskId} không đang chạy, bỏ qua (không tạo task mới)",
                 appId, command, taskId);
             return;
@@ -110,7 +110,7 @@ internal sealed class TaskPatchApplier
         {
             if (skipped is { Reason: RuleSkipReason.Unsupported, Name: not null })
             {
-                _stats.Increment(CommandStatNames.RuleUnsupported(skipped.Name));
+                _stats.RuleSkipped(appId, skipped.Name);
             }
         }
 

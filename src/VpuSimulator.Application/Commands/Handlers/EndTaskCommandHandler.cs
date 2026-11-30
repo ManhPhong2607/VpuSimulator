@@ -27,7 +27,7 @@ public sealed class EndTaskCommandHandler : ICommandHandler
     {
         if (!JsonProps.TryGet(context.Envelope.Detail, "task_list", out var list) || list.ValueKind != JsonValueKind.Array)
         {
-            _stats.Increment(CommandStatNames.Malformed);
+            _stats.Reject(context.AppId, CommandStatNames.Malformed);
             _logger.LogWarning("Identity {AppId}: end-task sai định dạng, bỏ qua: detail.task_list vắng mặt hoặc không phải mảng", context.AppId);
             return Task.CompletedTask;
         }
