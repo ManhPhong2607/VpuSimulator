@@ -10,12 +10,13 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useRemoveVps, useSetVpsEnabled, useVpsList } from "@/features/vps/hooks";
 import { shortUuid } from "@/lib/format";
+import { vpsHref } from "@/lib/routes";
 import type { Vps, Vpu } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function VpsSubtable({ vpu }: { vpu: Vpu }) {
-  const { data, isLoading, isError } = useVpsList(vpu.id);
-  const toggle = useSetVpsEnabled(vpu.id);
+  const { data, isLoading, isError } = useVpsList(vpu.appId);
+  const toggle = useSetVpsEnabled(vpu.appId);
   const remove = useRemoveVps();
   const [q, setQ] = useState("");
   const [target, setTarget] = useState<Vps | null>(null);
@@ -70,11 +71,11 @@ export function VpsSubtable({ vpu }: { vpu: Vpu }) {
             </thead>
             <tbody>
               {list.map((v) => (
-                <tr key={v.id} className={cn(!v.enabled && "text-[#9aa0ad]")}>
+                <tr key={v.taskId} className={cn(!v.enabled && "text-[#9aa0ad]")}>
                   <td className={td}>
                     <Switch
                       checked={v.enabled}
-                      onCheckedChange={(c) => toggle.mutate({ id: v.id, enabled: c })}
+                      onCheckedChange={(c) => toggle.mutate({ taskId: v.taskId, enabled: c })}
                       aria-label={`VPS ${v.name} bật`}
                     />
                   </td>
@@ -88,7 +89,7 @@ export function VpsSubtable({ vpu }: { vpu: Vpu }) {
                   <td className={cn(td, "font-mono")}><b>{v.eps}</b></td>
                   <td className={cn(td, "whitespace-nowrap text-right")}>
                     <Button asChild size="sm">
-                      <Link href={`/vps/${v.id}`}>Bài toán →</Link>
+                      <Link href={vpsHref(v.appId, v.taskId)}>Bài toán →</Link>
                     </Button>{" "}
                     <Button
                       size="sm"
@@ -118,7 +119,7 @@ export function VpsSubtable({ vpu }: { vpu: Vpu }) {
           pending={remove.isPending}
           error={remove.error?.message}
           onClose={() => { remove.reset(); setTarget(null); }}
-          onConfirm={() => remove.mutate(target.id, { onSuccess: () => setTarget(null) })}
+          onConfirm={() => remove.mutate({ appId: target.appId, taskId: target.taskId }, { onSuccess: () => setTarget(null) })}
         />
       )}
     </div>

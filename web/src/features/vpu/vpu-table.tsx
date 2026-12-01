@@ -44,8 +44,8 @@ export function VpuTable({
   const err = setEnabled.error ?? setHb.error;
 
   function toggleVpu(v: Vpu, enabled: boolean) {
-    setEnabled.mutate({ id: v.id, enabled });
-    if (!enabled && openId === v.id) setOpen(null); // VPU Off thì thu lại
+    setEnabled.mutate({ appId: v.appId, enabled });
+    if (!enabled && openId === v.appId) setOpen(null); // VPU Off thì thu lại
   }
 
   return (
@@ -84,12 +84,12 @@ export function VpuTable({
           </thead>
           <tbody>
             {vpus.map((v) => {
-              const open = v.enabled && v.id === openId;
+              const open = v.enabled && v.appId === openId;
               const name = v.displayName || v.appId;
               return (
-                <Fragment key={v.id}>
+                <Fragment key={v.appId}>
                   <tr
-                    onClick={() => v.enabled && setOpen(open ? null : v.id)}
+                    onClick={() => v.enabled && setOpen(open ? null : v.appId)}
                     className={cn(
                       v.enabled ? "cursor-pointer hover:bg-[#fafbff]" : "text-[#9aa0ad]",
                       open && "bg-accent hover:bg-accent",
@@ -131,7 +131,7 @@ export function VpuTable({
                     <td className={td} onClick={stop}>
                       <Switch
                         checked={v.heartbeat.enabled}
-                        onCheckedChange={(c) => setHb.mutate({ id: v.id, enabled: c })}
+                        onCheckedChange={(c) => setHb.mutate({ appId: v.appId, enabled: c })}
                         aria-label={`Heartbeat ${name}`}
                       />
                     </td>
@@ -189,9 +189,9 @@ export function VpuTable({
           error={remove.error?.message}
           onClose={() => { remove.reset(); setTarget(null); }}
           onConfirm={() =>
-            remove.mutate(target.id, {
+            remove.mutate(target.appId, {
               onSuccess: () => {
-                if (openId === target.id) setOpen(null);
+                if (openId === target.appId) setOpen(null);
                 setTarget(null);
               },
             })

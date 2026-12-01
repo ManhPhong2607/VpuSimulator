@@ -3,25 +3,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type RuleConf, type Unit } from "@/lib/api";
 import { useOptimisticList } from "@/lib/optimistic";
+import { POLL } from "@/lib/polling";
 
 export const unitKeys = {
   all: ["units", "all"] as const,
-  byVps: (vpsId: string) => ["units", "by-vps", vpsId] as const,
+  byVps: (appId: string, taskId: string) => ["units", "by-vps", appId, taskId] as const,
   detail: (id: string) => ["unit-detail", id] as const,
   response: (id: string) => ["unit-response", id] as const,
 };
 
-export function useUnits(vpsId: string) {
+export function useUnits(appId: string, taskId: string) {
   return useQuery({
-    queryKey: unitKeys.byVps(vpsId),
-    queryFn: () => api.listUnits({ vpsId }),
-    refetchInterval: 5000,
+    queryKey: unitKeys.byVps(appId, taskId),
+    queryFn: () => api.listUnits({ appId, taskId }),
+    refetchInterval: POLL.units,
   });
 }
 
-export function useSetUnitEnabled(vpsId: string) {
+export function useSetUnitEnabled(appId: string, taskId: string) {
   const qc = useQueryClient();
-  const list = useOptimisticList<Unit>(unitKeys.byVps(vpsId));
+  const list = useOptimisticList<Unit>(unitKeys.byVps(appId, taskId), (u) => u.id);
   return useMutation({
     mutationFn: (v: { id: string; enabled: boolean }) =>
       api.setUnitEnabled(v.id, v.enabled),
@@ -63,7 +64,7 @@ export function useAllUnits() {
   return useQuery({
     queryKey: unitKeys.all,
     queryFn: () => api.listUnits(),
-    refetchInterval: 3000, // khi có SSE thật thì thay bằng cập nhật từ luồng sự kiện
+    refetchInterval: POLL.unitsAll, 
   });
 }
 
@@ -71,7 +72,7 @@ export function useUnitLive(unitId: string) {
   return useQuery({
     queryKey: ["unit-live", unitId] as const,
     queryFn: () => api.getUnitLive(unitId),
-    refetchInterval: 2000,
+    refetchInterval: POLL.unitLive,
     gcTime: 0,
   });
 }

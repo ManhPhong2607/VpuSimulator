@@ -27,8 +27,8 @@ export function ApplyProfileCard({ profiles }: { profiles: ProfileDef[] }) {
   const [last, setLast] = useState<string>();
 
   const profileName = profile || profiles[0]?.name || "";
-  const vpu = vpus.find((v) => v.id === vpuId) ?? vpus[0];
-  const { data: vpsList = [] } = useVpsList(vpu?.id ?? "");
+  const vpu = vpus.find((v) => v.appId === vpuId) ?? vpus[0];
+  const { data: vpsList = [] } = useVpsList(vpu?.appId ?? "");
   const task = vpsList.find((v) => v.taskId === taskId) ?? vpsList[0];
   const vpuName = vpu ? vpu.displayName || vpu.appId : "";
   const totalUnits = vpus.reduce((sum, v) => sum + v.unitCount, 0);
@@ -37,10 +37,10 @@ export function ApplyProfileCard({ profiles }: { profiles: ProfileDef[] }) {
     let s: ApplyScope | null = null;
     let label = "toàn bộ";
     if (scope === "vpu" && vpu) {
-      s = { kind: "vpu", vpuId: vpu.id };
+      s = { kind: "vpu", appId: vpu.appId };
       label = vpuName;
     } else if (scope === "task" && vpu && task) {
-      s = { kind: "task", vpuId: vpu.id, taskId: task.taskId };
+      s = { kind: "task", appId: vpu.appId, taskId: task.taskId };
       label = `${vpuName} / ${shortId(task.taskId)}`;
     } else if (scope === "all") {
       s = { kind: "all" };
@@ -86,16 +86,16 @@ export function ApplyProfileCard({ profiles }: { profiles: ProfileDef[] }) {
         </div>
 
         <div className="flex gap-2">
-          <select aria-label="VPU" value={vpu?.id ?? ""} disabled={scope === "all"}
+          <select aria-label="VPU" value={vpu?.appId ?? ""} disabled={scope === "all"}
             onChange={(e) => { setVpuId(e.target.value); setTaskId(""); }} className={selectCls}>
             {vpus.map((v) => (
-              <option key={v.id} value={v.id}>{v.displayName || v.appId}</option>
+              <option key={v.appId} value={v.appId}>{v.displayName || v.appId}</option>
             ))}
           </select>
           <select aria-label="Task" value={task?.taskId ?? ""} disabled={scope !== "task"}
             onChange={(e) => setTaskId(e.target.value)} className={selectCls}>
             {vpsList.map((v) => (
-              <option key={v.id} value={v.taskId}>{shortId(v.taskId)} · {v.name}</option>
+              <option key={v.taskId} value={v.taskId}>{shortId(v.taskId)} · {v.name}</option>
             ))}
           </select>
         </div>

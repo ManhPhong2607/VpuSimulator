@@ -13,6 +13,7 @@ import { UnitTable } from "@/features/units/unit-table";
 import { useUnits } from "@/features/units/hooks";
 import { shortId } from "@/lib/format";
 import { useRemoveVps, useToggleVps, useVps } from "./hooks";
+import { vpuHref } from "@/lib/routes";
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -23,10 +24,10 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export function VpsDetail({ vpsId }: { vpsId: string }) {
+export function VpsDetail({ appId, taskId }: { appId: string; taskId: string }) {
   const router = useRouter();
-  const vpsQ = useVps(vpsId);
-  const unitsQ = useUnits(vpsId);
+  const vpsQ = useVps(appId, taskId);
+  const unitsQ = useUnits(appId, taskId);
   const vpusQ = useVpus();
   const toggle = useToggleVps();
   const remove = useRemoveVps();
@@ -34,14 +35,14 @@ export function VpsDetail({ vpsId }: { vpsId: string }) {
 
   const vps = vpsQ.data;
   const units = unitsQ.data ?? [];
-  const vpu = vpusQ.data?.find((v) => v.id === vps?.vpuId);
+  const vpu = vpusQ.data?.find((v) => v.appId === appId);
   const vpuName = vpu ? vpu.displayName || vpu.appId : "…";
-  const backHref = vps ? `/vpu?vpu=${vps.vpuId}` : "/vpu";
+  const backHref = vpuHref(appId); // import { vpuHref } from "@/lib/routes"
 
   if (!vps) {
     return (
       <>
-        <Topbar crumbs={[{ label: "VPU manager", href: "/vpu" }, { label: "VPS" }]} />
+        <Topbar crumbs={[{ label: "VPU manager", href: vpuHref(appId) }, { label: "VPS" }]} />
         {vpsQ.isError ? (
           <div role="alert" className="flex items-center gap-3 rounded-md bg-danger-soft px-3 py-2 text-danger">
             Không tìm thấy VPS này (có thể đã bị gỡ).
@@ -90,7 +91,7 @@ export function VpsDetail({ vpsId }: { vpsId: string }) {
             <Switch
               checked={vps.enabled}
               disabled={lockedByVpu || toggle.isPending}
-              onCheckedChange={(c) => toggle.mutate({ id: vps.id, enabled: c })}
+              onCheckedChange={(c) => toggle.mutate({ appId, taskId, enabled: c})}
               aria-label="VPS bật"
             />
           </div>
@@ -132,7 +133,7 @@ export function VpsDetail({ vpsId }: { vpsId: string }) {
         <div className="flex-[2.3] overflow-hidden rounded-[10px] border bg-card">
           {unitsQ.isLoading && <p className="p-4 text-muted-foreground">Đang tải bài toán…</p>}
           {unitsQ.isError && <p className="p-4 text-danger">Không tải được danh sách bài toán.</p>}
-          {unitsQ.data && <UnitTable vpsId={vps.id} units={units} />}
+          {unitsQ.data && <UnitTable appId={appId} taskId={taskId} units={units}  />}
         </div>
       </div>
 
@@ -154,7 +155,7 @@ export function VpsDetail({ vpsId }: { vpsId: string }) {
           error={remove.error?.message}
           onClose={() => { remove.reset(); setConfirm(false); }}
           onConfirm={() =>
-            remove.mutate(vps.id, { onSuccess: () => router.push(backHref) })
+            remove.mutate({ appId, taskId }, { onSuccess: () => router.push(backHref) })
           }
         />
       )}

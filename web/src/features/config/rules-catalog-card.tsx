@@ -38,18 +38,17 @@ export function RulesCatalogCard() {
         <table className="w-full border-collapse">
           <thead>
             <tr>
-              {["name", "type", "nhóm", "AI backend", "trạng thái"].map((h) => (
-                <th key={h} className={cth}>{h}</th>
+              {["name", "aiFlowCode", "nhóm", "trạng thái"].map((h) => (
+              <th key={h} className={cth}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="font-mono">
-            {data.map((r) => (
+             {data.map((r) => (
               <tr key={r.name}>
                 <td className={ctd}>{r.name}</td>
-                <td className={ctd}>{r.type}</td>
-                <td className={ctd}>{r.group}</td>
-                <td className={ctd}>{r.aiBackend}</td>
+                <td className={ctd}>{r.aiFlowCodes.join(", ") || "—"}</td>
+                <td className={ctd}>{r.group ?? "—"}</td>
                 <td className={ctd}>
                   <Pill tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Pill>
                 </td>

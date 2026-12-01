@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApplyScope, type ProfileInput } from "@/lib/api";
+import { POLL } from "@/lib/polling";
 
 export const profileKeys = {
   all: ["profiles"] as const,
@@ -69,7 +70,6 @@ export function useEpsByVpu() {
   return useQuery({
     queryKey: profileKeys.eps,
     queryFn: () => api.getEpsByVpu(),
-    // TODO(API-A): polling 1s tạm thời ("đo mỗi giây"); nên dùng SSE/metrics của BE.
-    refetchInterval: 1000,
+    refetchInterval: POLL.eps,
   });
 }

@@ -35,17 +35,17 @@ export function UnitsView() {
   const [confirmStop, setConfirmStop] = useState(false);
 
   const all = data ?? [];
-  const vpuOptions = [...new Map(all.map((u) => [u.vpuId, u.vpuName])).entries()];
+  const vpuOptions = [...new Map(all.map((u) => [u.appId, u.vpuName])).entries()];
   const vpsOptions = [
     ...new Map(
-      all.filter((u) => !vpuId || u.vpuId === vpuId).map((u) => [u.vpsId, u.vpsName]),
+      all.filter((u) => !vpuId || u.appId === vpuId).map((u) => [`${u.appId}/${u.taskId}`, u.vpsName]),
     ).entries(),
   ];
 
   const list = all.filter(
     (u) =>
-      (!vpuId || u.vpuId === vpuId) &&
-      (!vpsId || u.vpsId === vpsId) &&
+      (!vpuId || u.appId === vpuId) &&
+      (!vpsId || `${u.appId}/${u.taskId}` === vpsId) &&
       (!result || u.lastResult === result),
   );
   const selected = all.find((u) => u.id === selectedId) ?? null;
@@ -128,7 +128,7 @@ export function UnitsView() {
           {isLoading && <p className="p-4 text-muted-foreground">Đang tải…</p>}
           {isError && (
             <div role="alert" className="flex items-center gap-3 p-4 text-danger">
-              Không tải được danh sách unit.
+              <span>Không tải được danh sách unit.</span>
               <Button size="sm" variant="outline" onClick={() => refetch()}>Thử lại</Button>
             </div>
           )}
@@ -187,7 +187,7 @@ function UnitRow({
   onEmit: () => void;
   emitting: boolean;
 }) {
-  const toggle = useSetUnitEnabled(u.vpsId);
+  const toggle = useSetUnitEnabled(u.appId, u.taskId);
   const parentOff = u.offReason === "vpu_off" || u.offReason === "vps_off";
 
   return (

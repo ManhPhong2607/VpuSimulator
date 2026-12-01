@@ -8,12 +8,12 @@ import { vpuKeys } from "@/features/vpu/hooks";
 /** Sửa chu kỳ của một VPU: ô đổi ngay, lỗi thì trả về giá trị cũ. */
 export function useSetHeartbeatInterval() {
   const qc = useQueryClient();
-  const list = useOptimisticList<Vpu>(vpuKeys.all);
+  const list = useOptimisticList<Vpu>(vpuKeys.all, (v) => v.appId);
   return useMutation({
-    mutationFn: (v: { id: string; sec: number }) =>
-      api.setHeartbeatInterval(v.id, v.sec),
+    mutationFn: (v: { appId: string; sec: number }) =>
+      api.setHeartbeatInterval(v.appId, v.sec),
     onMutate: (v) =>
-      list.patch(v.id, (x) => ({
+      list.patch(v.appId, (x) => ({
         ...x,
         heartbeat: { ...x.heartbeat, intervalSec: v.sec },
       })),

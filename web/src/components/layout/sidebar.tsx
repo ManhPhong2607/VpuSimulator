@@ -78,6 +78,7 @@ function Trailing({ k }: { k: ItemKey }) {
   }
   if ((k === "broker" || k === "storage") && health) {
     const up = health[k];
+    if (up === undefined) return null;
     return (
       <span className={cn("ml-auto text-[11px]", up ? "text-[#34d399]" : "text-[#f87171]")}>
         {up ? "online" : "offline"}

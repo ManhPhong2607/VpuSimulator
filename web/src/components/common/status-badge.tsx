@@ -71,6 +71,7 @@ export function UnitResultBadge({ unit }: { unit: Unit }) {
   if (unit.lastResult === "off") {
     return <Pill tone="muted">{offLabel(unit.offReason)}</Pill>;
   }
+    if (unit.lastResult === "none") return <Pill tone="muted">chưa phát</Pill>;
   return <Pill tone={UNIT_TONE[unit.lastResult]}>{unit.lastResult}</Pill>;
 }
 

@@ -7,7 +7,8 @@ export type UnitResult =
   | "no_message"
   | "precondition"
   | "error"
-  | "off";
+  | "off"
+  | "none";  
 
 export interface Heartbeat {
   enabled: boolean;
@@ -16,8 +17,7 @@ export interface Heartbeat {
 }
 
 export interface Vpu {
-  id: string;
-  appId: string; // vd "vpu-gate-a", duy nhất toàn hệ thống
+  appId: string; // dinh dang vpu
   displayName: string;
   enabled: boolean;
   status: VpuStatus;
@@ -29,8 +29,7 @@ export interface Vpu {
 }
 
 export interface Vps {
-  id: string;
-  vpuId: string;
+  appId: string;
   name: string;
   streamUuid: string;
   address: string;
@@ -49,16 +48,14 @@ export interface Vps {
 
 export interface Unit {
   id: string;
-  vpsId: string;
-  vpuId: string;
   name: string; // tên bài toán, vd "License Plate"
-  aiFlowCode: { name: string; code: number };
+  aiFlowCode: { name: string; code: number | null }; 
   taskId: string;
   enabled: boolean; // công tắc On = Auto của unit
   offReason?: OffReason;
   eps: number;
   lastResult: UnitResult;
-  ruleType: number;
+  ruleType: number | null;
   vpuName: string;
   vpsName: string;
   /** Profile đang áp dụng, hoặc "reset_timer 60s" với rule density. */
@@ -87,7 +84,7 @@ export interface CreateVpuInput {
 export interface SimulatorHealth {
   online: boolean;
   broker: boolean;
-  storage: boolean;
+  storage?: boolean;
 }
 
 export interface AffectObject {
@@ -161,11 +158,11 @@ export type ProfileInput = Omit<ProfileDef, "isBuiltin" | "isSystemDefault">;
 
 export type ApplyScope =
   | { kind: "all" }
-  | { kind: "vpu"; vpuId: string }
-  | { kind: "task"; vpuId: string; taskId: string };
+  | { kind: "vpu"; appId: string }
+  | { kind: "task"; appId: string; taskId: string };
 
 export interface VpuEps {
-  vpuId: string;
+  appId: string;
   name: string;
   enabled: boolean;
   profile: string;
@@ -180,8 +177,8 @@ export interface ScenarioFile {
 }
 
 export interface LoadedScenario {
-  name: string;
-  running: boolean;
+  name?: string;
+  running?: boolean;
   vpuCount: number;
   vpsCount: number;
   taskCount: number;
@@ -236,21 +233,12 @@ export interface RuntimeSettings {
   verbose: boolean;
 }
 
-// TODO(API-A): màn Config cần endpoint đọc cấu hình đang chạy (chỉ xem), xem/xoá correlation store
-// (FR-COR-5) và danh sách rule đã đăng ký. Nếu BE không lộ cấu hình ra API thì các thẻ chỉ xem
-// sẽ phải hiện giá trị cố định.
+// Chỉ có thẻ nào BE trả được; thẻ thiếu dữ liệu sẽ không hiện
 export interface SystemConfig {
-  broker: {
-    host: string;
-    outboundExchange: string;
-    inboundRouting: string;
-    connected: boolean;
-  };
-  storage: { backend: string; access: string; uploadDelay: string; retry: string };
-  /** unauthenticated: true -> hiện chữ màu cảnh báo (thiết kế: "none — loopback only") */
-  onDemandApi: { listener: string; auth: string; unauthenticated: boolean };
-  /** modelService null -> "not implemented yet" */
-  aiBackend: { mode: string; modelService: string | null; frameMode: string };
+  broker?: { host: string; outboundExchange?: string; inboundRouting?: string; connected?: boolean };
+  storage?: { backend?: string; access?: string; uploadDelay?: string; retry?: string };
+  onDemandApi?: { listener: string; auth?: string; unauthenticated?: boolean };
+  aiBackend?: { mode: string; modelService?: string | null; frameMode?: string };
 }
 
 export interface CorrelationItem {
@@ -272,10 +260,15 @@ export type RuleStatus = "registered" | "pending" | "not_registered";
 
 export interface RuleCatalogItem {
   name: string;
-  type: number;
-  group: string;
-  aiBackend: string;
+  group: string | null;
+  aiFlowCodes: number[];
   status: RuleStatus;
+}
+
+/** Khoá của một VPS (= task): (app_id, task), như đường dẫn /tasks/{appID}/{task} của SRS. */
+export interface VpsRef {
+  appId: string;
+  taskId: string;
 }
 
 export type UpdateVpuInput = Partial<

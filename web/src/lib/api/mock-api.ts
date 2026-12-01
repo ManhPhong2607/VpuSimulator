@@ -26,6 +26,7 @@ import type {
   CorrelationItem,
   RuleCatalogItem,
   SystemConfig,
+  VpsRef
 } from "./types";
 
 /* ---------- dữ liệu gốc (raw) ---------- */
@@ -71,10 +72,10 @@ const now = () => new Date().toISOString();
 const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
 
 let vpus: RawVpu[] = [
-  { id: "1", appId: "vpu-gate-a", displayName: "Gate-A", enabled: true, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(4) },
-  { id: "2", appId: "vpu-junction-b", displayName: "Junction-B", enabled: true, profile: "load-ramp", hbEnabled: false, hbIntervalSec: 30, hbLastAt: ago(180) },
-  { id: "3", appId: "vpu-park-c", displayName: "Park-C", enabled: false, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(2) },
-  { id: "4", appId: "vpu-depot-d", displayName: "Depot-D", enabled: true, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(1) },
+  { id: "vpu-gate-a", appId: "vpu-gate-a", displayName: "Gate-A", enabled: true, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(4) },
+  { id: "vpu-junction-b", appId: "vpu-junction-b", displayName: "Junction-B", enabled: true, profile: "load-ramp", hbEnabled: false, hbIntervalSec: 30, hbLastAt: ago(180) },
+  { id: "vpu-park-c", appId: "vpu-park-c", displayName: "Park-C", enabled: false, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(2) },
+  { id: "vpu-depot-d", appId: "vpu-depot-d", displayName: "Depot-D", enabled: true, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(1) },
 ];
 
 const mkVps = (
@@ -93,12 +94,12 @@ const mkVps = (
 });
 
 let vpsList: RawVps[] = [
-  mkVps("11", "1", "Cam ngã tư Lê Lợi", "4ba2fa87-7516-4756-af74-dba1d7fce4c9", "Lê Lợi, Việt Trì"),
-  mkVps("12", "1", "Cổng bãi xe", "7c10aa11-0000-4000-8000-0000000fa1e2", "Cổng chính"),
-  mkVps("13", "1", "Nút giao 04", "e90d0000-0000-4000-8000-000000000b44", "Nút giao 04", false, "vms"),
-  mkVps("21", "2", "Ngã sáu Hùng Vương", "aa210000-0000-4000-8000-000000000021", "Hùng Vương"),
-  mkVps("22", "2", "Cổng phụ B2", "aa220000-0000-4000-8000-000000000022", "Cổng B2"),
-  mkVps("31", "3", "Bãi xe C1", "cc310000-0000-4000-8000-000000000031", "Bãi C1"),
+  mkVps("11", "vpu-gate-a", "Cam ngã tư Lê Lợi", "4ba2fa87-7516-4756-af74-dba1d7fce4c9", "Lê Lợi, Việt Trì"),
+  mkVps("12", "vpu-junction-b", "Cổng bãi xe", "7c10aa11-0000-4000-8000-0000000fa1e2", "Cổng chính"),
+  mkVps("13", "vpu-park-c", "Nút giao 04", "e90d0000-0000-4000-8000-000000000b44", "Nút giao 04", false, "vms"),
+  mkVps("21", "vpu-junction-b", "Ngã sáu Hùng Vương", "aa210000-0000-4000-8000-000000000021", "Hùng Vương"),
+  mkVps("22", "vpu-junction-b", "Cổng phụ B2", "aa220000-0000-4000-8000-000000000022", "Cổng B2"),
+  mkVps("31", "vpu-depot-d", "Bãi xe C1", "cc310000-0000-4000-8000-000000000031", "Bãi C1"),
 ];
 
 const mkUnit = (
@@ -424,8 +425,6 @@ function toUnit(u: RawUnit): Unit {
     id: makeUnitId(vpu.appId, vps.taskId, u.roiId, u.name),
     appId: vpu.appId,
     roiId: u.roiId,
-    vpsId: vps.id,
-    vpuId: vpu.id,
     name: u.name,
     aiFlowCode: u.aiFlowCode,
     ruleType: u.ruleType ?? RULE_TYPE[u.name] ?? 0,
@@ -446,6 +445,9 @@ const findUnit = (unitId: string) =>
     return !!vpu && makeUnitId(vpu.appId, vps!.taskId, u.roiId, u.name) === unitId;
   });
 
+const findVps = (ref: VpsRef) =>
+  vpsList.find((v) => v.vpuId === ref.appId && v.taskId === ref.taskId);
+
 function toVps(v: RawVps): Vps {
   const vpu = vpus.find((p) => p.id === v.vpuId)!;
   const us = units.filter((u) => u.vpsId === v.id).map(toUnit);
@@ -453,8 +455,7 @@ function toVps(v: RawVps): Vps {
     ...new Set(us.filter((u) => !u.profile.startsWith("reset_timer")).map((u) => u.profile)),
   ];
   return {
-    id: v.id,
-    vpuId: v.vpuId,
+    appId: vpu.appId,
     name: v.name,
     streamUuid: v.streamUuid,
     address: v.address,
@@ -489,7 +490,6 @@ function toVpu(p: RawVpu): Vpu {
   else if (!p.hbEnabled) status = "heartbeat_off";
 
   return {
-    id: p.id,
     appId: p.appId,
     displayName: p.displayName,
     enabled: p.enabled,
@@ -567,9 +567,11 @@ function makeLogEntry(at: number): LogEntry {
   const base = { id: `l${++logSeq}`, at: new Date(at).toISOString() };
   const running = units.map(toUnit).filter((u) => !u.offReason);
   const unit = running.length ? pickOf(running) : null;
-  const vps = unit ? vpsList.find((v) => v.id === unit.vpsId) : undefined;
+   const vps = unit
+    ? vpsList.find((v) => v.vpuId === unit.appId && v.taskId === unit.taskId)
+    : undefined;
   const vpu =
-    (unit && vpus.find((p) => p.id === unit.vpuId)) ||
+    (unit && vpus.find((p) => p.appId  === unit.appId)) ||
     (vpus.length ? pickOf(vpus) : undefined);
   const identity = vpu?.appId ?? "unknown";
   const r = Math.random();
@@ -620,11 +622,11 @@ const SYSTEM_CONFIG: SystemConfig = {
 };
 
 const RULE_CATALOG: RuleCatalogItem[] = [
-  { name: "License Plate", type: 23, group: "recognition", aiBackend: "simulated", status: "registered" },
-  { name: "TRAFFIC FLOW", type: 2, group: "density", aiBackend: "simulated", status: "registered" },
-  { name: "Traffic Metering", type: 19, group: "density", aiBackend: "simulated", status: "registered" },
-  { name: "Wrong Way", type: 16, group: "violation", aiBackend: "simulated", status: "pending" },
-  { name: "Illegal Stop", type: 18, group: "violation", aiBackend: "simulated", status: "not_registered" },
+  { name: "License Plate", group: "recognition", aiFlowCodes: [0], status: "registered" },
+  { name: "TRAFFIC FLOW", group: "density", aiFlowCodes: [23], status: "registered" },
+  { name: "Traffic Metering", group: "density", aiFlowCodes: [33], status: "registered" },
+  { name: "Wrong Way", group: "violation", aiFlowCodes: [4, 9], status: "registered" },
+  { name: "Illegal Stop", group: "violation", aiFlowCodes: [6], status: "not_registered" },
 ];
 
 const CORR_TTL_MS = 60 * 60 * 1000; // TTL 1h
@@ -663,7 +665,7 @@ export const mockApi: ControlApi = {
     if (vpus.some((p) => p.appId === input.appId))
       throw new ApiError(409, `app_id "${input.appId}" đã tồn tại`);
     const raw: RawVpu = {
-      id: crypto.randomUUID(),
+      id: input.appId,
       appId: input.appId,
       displayName: input.displayName || input.appId,
       enabled: true,
@@ -719,30 +721,31 @@ export const mockApi: ControlApi = {
     return vpsList.filter((v) => v.vpuId === vpuId).map(toVps);
   },
 
-  async getVps(vpsId) {
+  async getVps(ref) {
     await delay();
-    return toVps(need(vpsList.find((v) => v.id === vpsId), "VPS"));
+    return toVps(need(findVps(ref), "VPS"));
   },
 
-  async setVpsEnabled(vpsId, enabled) {
+  async setVpsEnabled(ref, enabled) {
     await delay(80);
-    const v = need(vpsList.find((x) => x.id === vpsId), "VPS");
+    const v = need(findVps(ref), "VPS");
     v.enabled = enabled;
     v.offReason = enabled ? undefined : "manual";
   },
 
-  async removeVps(vpsId) {
+   async removeVps(ref) {
     await delay();
-    units = units.filter((u) => u.vpsId !== vpsId);
-    vpsList = vpsList.filter((v) => v.id !== vpsId);
+    const v = need(findVps(ref), "VPS");
+    units = units.filter((u) => u.vpsId !== v.id);
+    vpsList = vpsList.filter((x) => x !== v);
   },
 
-  async listUnits(filter) {
+   async listUnits(filter) {
     await delay();
     return units
       .map(toUnit)
-      .filter((u) => !filter?.vpsId || u.vpsId === filter.vpsId)
-      .filter((u) => !filter?.vpuId || u.vpuId === filter.vpuId);
+      .filter((u) => !filter?.appId || u.appId === filter.appId)
+      .filter((u) => !filter?.taskId || u.taskId === filter.taskId);
   },
 
   async setUnitEnabled(unitId, enabled) {
@@ -860,7 +863,7 @@ export const mockApi: ControlApi = {
     if (scope.kind === "all") {
       target = units;
     } else {
-      const vpuId = scope.vpuId;
+      const vpuId = scope.appId;
       const taskId = scope.kind === "task" ? scope.taskId : undefined;
       const vpu = need(vpus.find((p) => p.id === vpuId), "VPU");
       const vs = vpsList.filter(
@@ -884,7 +887,7 @@ export const mockApi: ControlApi = {
         target = Math.round(p.rampFrom + (p.rampTo - p.rampFrom) * t);
       }
       return {
-        vpuId: v.id,
+        appId: v.appId,
         name: v.displayName || v.appId,
         enabled: v.enabled,
         profile: v.profile,
@@ -961,7 +964,7 @@ export const mockApi: ControlApi = {
     let ruleCount = 0;
     for (const idn of r.identities) {
       const appId = (idn.app_id as string).trim();
-      const vpuId = sid();
+      const vpuId = appId;
       const hb = typeof idn.heartbeat === "string" ? parseDurationSec(idn.heartbeat) : null;
       vpus.push({
         id: vpuId,

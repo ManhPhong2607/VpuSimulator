@@ -52,10 +52,13 @@ async function forward(
     return Response.json({ error: "Không kết nối được Control API." }, { status: 502 });
   }
 
-  const out = new Headers();
+    const out = new Headers();
   const ct = upstream.headers.get("content-type");
   if (ct) out.set("content-type", ct);
-  out.set("cache-control", "no-store");
+  const sse = ct?.includes("text/event-stream") ?? false;
+  // SSE: không đệm, không nén, để sự kiện tới trình duyệt ngay
+  out.set("cache-control", sse ? "no-cache, no-transform" : "no-store");
+  if (sse) out.set("x-accel-buffering", "no");
   return new Response(upstream.body, { status: upstream.status, headers: out });
 }
 

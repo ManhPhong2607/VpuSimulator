@@ -34,9 +34,9 @@ export function LoadedScenarioCard() {
             <div className="flex items-center gap-4">
               <div>
                 <div className="text-xs text-muted-foreground">Scenario đang nạp</div>
-                <div className="font-mono font-semibold">{data.name}</div>
+                <div className="font-mono font-semibold">{data.name ?? "nap qua API"}</div>
               </div>
-              {data.running ? (
+              {data.running === undefined ? null : data.running ? (
                 <Pill tone="ok">đang chạy</Pill>
               ) : (
                 <Pill tone="muted">đã dừng</Pill>

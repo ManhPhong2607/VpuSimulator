@@ -14,8 +14,8 @@ import { RuleResponseDialog } from "./rule-response-dialog";
 
 type Dlg = { kind: "edit"; unitId: string } | { kind: "response"; unit: Unit };
 
-export function UnitTable({ vpsId, units }: { vpsId: string; units: Unit[] }) {
-  const toggle = useSetUnitEnabled(vpsId);
+export function UnitTable({  appId, taskId, units  }: { appId: string; taskId: string; units: Unit[] }) {
+  const toggle = useSetUnitEnabled(appId, taskId);
   const [dlg, setDlg] = useState<Dlg | null>(null);
 
   return (
@@ -61,7 +61,8 @@ export function UnitTable({ vpsId, units }: { vpsId: string; units: Unit[] }) {
                 <td className={td}><b>{u.name}</b></td>
                 <td className={cn(td, "font-mono")}>{shortId(u.taskId)}</td>
                 <td className={cn(td, "font-mono")}>
-                  {u.aiFlowCode.name} ({u.aiFlowCode.code})
+                  {u.aiFlowCode.name}
+                  {u.aiFlowCode.code !== null && ` (${u.aiFlowCode.code})`}
                 </td>
                 <td className={cn(td, "font-mono")}><b>{u.eps}</b></td>
                 <td className={td}><UnitResultBadge unit={u} /></td>

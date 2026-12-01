@@ -2,12 +2,13 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { POLL } from "@/lib/polling";
 
 export function useSimulatorHealth() {
   return useQuery({
     queryKey: ["health"],
     queryFn: () => api.getHealth(),
-    refetchInterval: 10_000,
+    refetchInterval: POLL.health,
   });
 }
 

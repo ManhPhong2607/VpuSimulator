@@ -35,7 +35,7 @@ export function EpsByVpuCard() {
           </thead>
           <tbody className="font-mono">
             {rows.map((r) => (
-              <tr key={r.vpuId}>
+              <tr key={r.appId}>
                 <td className={td}>
                   {r.name} {!r.enabled && <span className="text-[#8b8f9a]">Off</span>}
                 </td>

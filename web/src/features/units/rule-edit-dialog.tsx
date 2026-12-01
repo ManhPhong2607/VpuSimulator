@@ -152,7 +152,7 @@ function RuleEditor({
         </div>
         <div className="w-[70px]">
           <label className={labelCls}>Type</label>
-          <Input value={unit.ruleType} readOnly className={cn(readOnly, "font-mono")} />
+          <Input value={unit.aiFlowCode.code === null ? unit.aiFlowCode.name : `${unit.aiFlowCode.name} (${unit.aiFlowCode.code})`} readOnly className={cn(readOnly, "font-mono")} />
         </div>
         <div className="flex-[2]">
           <label className={labelCls}>aiFlowCode</label>

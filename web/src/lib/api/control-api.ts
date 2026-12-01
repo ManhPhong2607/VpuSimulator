@@ -23,26 +23,27 @@ import type {
   RuleCatalogItem,
   SystemConfig,
   StopAllResult,
+  VpsRef,
 } from "./types";
 
 export interface ControlApi {
   // VPU
   listVpus(): Promise<Vpu[]>;
   createVpu(input: CreateVpuInput): Promise<Vpu>; // trùng app_id -> ném lỗi 409
-  updateVpu(id: string, input: UpdateVpuInput): Promise<Vpu>;
-  setVpuEnabled(id: string, enabled: boolean): Promise<void>;
-  setHeartbeatEnabled(id: string, enabled: boolean): Promise<void>;
-  setHeartbeatInterval(vpuId: string, intervalSec: number): Promise<void>;
-  removeVpu(id: string): Promise<void>;
+  updateVpu(appId: string, input: UpdateVpuInput): Promise<Vpu>;
+  setVpuEnabled(appId: string, enabled: boolean): Promise<void>;
+  setHeartbeatEnabled(appId: string, enabled: boolean): Promise<void>;
+  setHeartbeatInterval(appId: string, intervalSec: number): Promise<void>;
+  removeVpu(appId: string): Promise<void>;
 
   // VPS
-  listVps(vpuId: string): Promise<Vps[]>;
-  getVps(vpsId: string): Promise<Vps>;
-  setVpsEnabled(vpsId: string, enabled: boolean): Promise<void>;
-  removeVps(vpsId: string): Promise<void>;
+  listVps(appId: string): Promise<Vps[]>;
+  getVps(ref: VpsRef): Promise<Vps>;
+  setVpsEnabled(ref: VpsRef, enabled: boolean): Promise<void>;
+  removeVps(ref: VpsRef): Promise<void>;
     
   // Bài toán (unit)
-  listUnits(filter?: { vpuId?: string; vpsId?: string }): Promise<Unit[]>;
+  listUnits(filter?: { appId?: string; taskId?: string }): Promise<Unit[]>;
   setUnitEnabled(unitId: string, enabled: boolean): Promise<void>;
   
   getUnitDetail(unitId: string): Promise<UnitDetail>;

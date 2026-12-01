@@ -68,10 +68,9 @@ function VpuForm({ vpu, onClose }: { vpu?: Vpu; onClose: () => void }) {
     if (isEdit) {
       update.mutate(
         {
-          id: vpu.id,
+          appId: vpu.appId,
           input: {
             displayName: displayName.trim(),
-            profile: profile || undefined,
             heartbeatEnabled: hbOn,
             heartbeatIntervalSec: intervalSec,
             
@@ -126,6 +125,7 @@ function VpuForm({ vpu, onClose }: { vpu?: Vpu; onClose: () => void }) {
         <label htmlFor="v-profile" className={labelCls}>Profile</label>
         <select
           id="v-profile"
+          disabled={isEdit}
           value={profile}
           onChange={(e) => setProfile(e.target.value)}
           className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
@@ -135,6 +135,11 @@ function VpuForm({ vpu, onClose }: { vpu?: Vpu; onClose: () => void }) {
             <option key={p} value={p}>{p}</option>
           ))}
         </select>
+         {isEdit && (
+          <p className="mt-1 text-[11.5px] text-[#8b8f9a]">
+            Đổi profile ở màn Profiles
+          </p>
+        )}
       </div>
 
       <div className="flex items-center gap-2.5">

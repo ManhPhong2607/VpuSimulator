@@ -25,9 +25,9 @@ export function HeartbeatView() {
 
   const vpus = data ?? [];
   // chỉ tính các VPU còn tồn tại (có thể đã bị gỡ sau khi chọn)
-  const selectedIds = vpus.filter((v) => selected.has(v.id)).map((v) => v.id);
+  const selectedIds = vpus.filter((v) => selected.has(v.appId)).map((v) => v.appId);
   const nameOf = (id: string) => {
-    const v = vpus.find((x) => x.id === id);
+    const v = vpus.find((x) => x.appId === id);
     return v ? v.displayName || v.appId : id;
   };
 
@@ -113,12 +113,12 @@ export function HeartbeatView() {
               {vpus.map((v) => {
                 const name = v.displayName || v.appId;
                 return (
-                  <tr key={v.id}>
+                  <tr key={v.appId}>
                     <td className={td}>
                       <input
                         type="checkbox"
-                        checked={selected.has(v.id)}
-                        onChange={(e) => toggleSelect(v.id, e.target.checked)}
+                        checked={selected.has(v.appId)}
+                        onChange={(e) => toggleSelect(v.appId, e.target.checked)}
                         aria-label={`select ${name}`}
                         className="size-4 accent-primary"
                       />
@@ -130,7 +130,7 @@ export function HeartbeatView() {
                       <input
                         type="checkbox"
                         checked={v.heartbeat.enabled}
-                        onChange={(e) => toggle.mutate({ id: v.id, enabled: e.target.checked })}
+                        onChange={(e) => toggle.mutate({ appId: v.appId, enabled: e.target.checked })}
                         aria-label={`enable ${name}`}
                         className="size-4 accent-primary"
                       />
@@ -138,11 +138,11 @@ export function HeartbeatView() {
                     <td className={td}>
                       {/* key chứa giá trị trên server: khi đổi (lưu, áp hàng loạt, rollback) ô được dựng lại */}
                       <IntervalInput
-                        key={`${v.id}:${v.heartbeat.intervalSec}`}
+                        key={`${v.appId}:${v.heartbeat.intervalSec}`}
                         label={name}
                         value={v.heartbeat.intervalSec}
                         onError={setRowError}
-                        onCommit={(sec) => setSec.mutate({ id: v.id, sec })}
+                        onCommit={(sec) => setSec.mutate({ appId: v.appId, sec })}
                       />
                     </td>
                     <td className={td}>{timeAgo(v.heartbeat.lastAt)}</td>

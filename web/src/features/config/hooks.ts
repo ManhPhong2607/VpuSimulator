@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type RuntimeSettings } from "@/lib/api";    
+import { POLL } from "@/lib/polling";
+
 export function useSystemConfig() {
     return useQuery({
         queryKey: ["system-config"],
@@ -14,8 +16,8 @@ export function useCorrelation() {
     return useQuery({
         queryKey: ["correlation"],
         queryFn: () => api.getCorrelation(),
-        // todo(api): polling tạm thời, nếu BE có sự kiện thì thay bằng cập nhật theo sự kiện.
-        refetchInterval: 5000,
+        // API thật: làm mới theo sự kiện SSE của BE (components/server-events.tsx). Polling chỉ còn ở chế độ dữ liệu giả.
+        refetchInterval: POLL.correlation,
     });
 }
 

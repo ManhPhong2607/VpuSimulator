@@ -8,6 +8,7 @@ import {
   type Vpu,
 } from "@/lib/api";
 import { useOptimisticList } from "@/lib/optimistic";
+import { POLL } from "@/lib/polling";
 
 export const vpuKeys = { all: ["vpus"] as const };
 
@@ -15,7 +16,7 @@ export function useVpus() {
   return useQuery({
     queryKey: vpuKeys.all,
     queryFn: () => api.listVpus(),
-    refetchInterval: 5000,
+    refetchInterval: POLL.vpus,
   });
 }
 
@@ -34,25 +35,25 @@ function useRefreshAll() {
 }
 
 export function useSetVpuEnabled() {
-  const list = useOptimisticList<Vpu>(vpuKeys.all);
+  const list = useOptimisticList<Vpu>(vpuKeys.all, (v) => v.appId);
   const refresh = useRefreshAll();
   return useMutation({
-    mutationFn: (v: { id: string; enabled: boolean }) =>
-      api.setVpuEnabled(v.id, v.enabled),
-    onMutate: (v) => list.patch(v.id, (x) => ({ ...x, enabled: v.enabled })),
+    mutationFn: (v: { appId: string; enabled: boolean }) =>
+      api.setVpuEnabled(v.appId, v.enabled),
+    onMutate: (v) => list.patch(v.appId, (x) => ({ ...x, enabled: v.enabled })),
     onError: (_e, _v, ctx) => list.rollback(ctx?.prev),
     onSettled: refresh,
   });
 }
 
 export function useSetHeartbeat() {
-  const list = useOptimisticList<Vpu>(vpuKeys.all);
+  const list = useOptimisticList<Vpu>(vpuKeys.all, (v) => v.appId);
   const refresh = useRefreshAll();
   return useMutation({
-    mutationFn: (v: { id: string; enabled: boolean }) =>
-      api.setHeartbeatEnabled(v.id, v.enabled),
+    mutationFn: (v: { appId: string; enabled: boolean }) =>
+      api.setHeartbeatEnabled(v.appId, v.enabled),
     onMutate: (v) =>
-      list.patch(v.id, (x) => ({
+      list.patch(v.appId, (x) => ({
         ...x,
         heartbeat: { ...x.heartbeat, enabled: v.enabled },
       })),
@@ -72,8 +73,8 @@ export function useCreateVpu() {
 export function useUpdateVpu() {
   const refresh = useRefreshAll();
   return useMutation({
-    mutationFn: (v: { id: string; input: UpdateVpuInput }) =>
-      api.updateVpu(v.id, v.input),
+    mutationFn: (v: { appId: string; input: UpdateVpuInput }) =>
+      api.updateVpu(v.appId, v.input),
     onSettled: refresh,
   });
 }

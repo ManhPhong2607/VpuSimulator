@@ -2,8 +2,14 @@ import { ApiError } from "./control-api";
 
 const BASE = "/api/control";
 
-// Các khoá có nội dung do VMS/bản tin quyết định: giữ nguyên, không đổi tên key bên trong
-const RAW_RESPONSE_KEYS = new Set(["rule_conf", "payload"]);
+// Các khoá có nội dung do VMS/bản tin quyết định, hoặc là map lấy app_id làm khoá: giữ nguyên,
+// không đổi tên key bên trong
+const RAW_RESPONSE_KEYS = new Set([
+  "rule_conf",
+  "payload",
+  "eps_actual_by_identity",
+  "eps_target_by_identity",
+]);
 const RAW_REQUEST_KEYS = new Set(["ruleConf"]);
 
 const toCamel = (s: string) => s.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
