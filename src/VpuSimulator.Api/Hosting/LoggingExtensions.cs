@@ -1,4 +1,4 @@
-﻿using Serilog;
+using Serilog;
 using Serilog.Core;
 using Serilog.Events;
 using VpuSimulator.Api.Logging;
@@ -9,8 +9,8 @@ namespace VpuSimulator.Api.Hosting;
 public static class LoggingExtensions
 {
     /// <summary>
-    /// Cấu hình log: công tắc mức log (đổi lúc chạy, FR-OBS-2), bộ đệm cho Console, và Serilog
-    /// Sau này ghi file log sẽ thêm đây
+    /// Cấu hình log: công tắc mức log (đổi lúc chạy, FR-OBS-2), bộ đệm cho Console, định dạng text/json,
+    /// trường tương quan, và file log xoay vòng tuỳ chọn (FR-OBS-6)
     /// </summary>
     public static WebApplicationBuilder AddVpuLogging(this WebApplicationBuilder builder)
     {
@@ -20,6 +20,12 @@ public static class LoggingExtensions
         if (!string.IsNullOrWhiteSpace(levelText) && !LogLevels.TryParse(levelText, out initialLevel))
             throw new InvalidOperationException(
                 $"Log:Level = '{levelText}' không hợp lệ. Chấp nhận: debug, info, warn, error.");
+
+        var formatText = builder.Configuration["Log:Format"];
+        if (!LogFormats.TryParse(formatText, out var format))
+            throw new InvalidOperationException($"Log:Format = '{formatText}' không hợp lệ. Chấp nhận: text, json.");
+
+        var file = builder.Configuration["Log:File"];   // rỗng/không đặt = không ghi file
 
         var levelSwitch = new LoggingLevelSwitch(initialLevel);
         var logBuffer = new LogBuffer(builder.Configuration.GetValue("Log:BufferSize", 2000));
@@ -31,12 +37,24 @@ public static class LoggingExtensions
         builder.Services.AddSingleton(logBuffer);
         builder.Services.AddSingleton(runtimeLog);
 
-        builder.Host.UseSerilog((_, _, logging) => logging
-            .MinimumLevel.ControlledBy(levelSwitch)
-            .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning) // giữ log request ồn ào ngoài bộ đệm
-            .Enrich.FromLogContext()
-            .WriteTo.Console()
-            .WriteTo.Sink(new LogBufferSink(logBuffer)));
+        builder.Host.UseSerilog((_, _, logging) =>
+        {
+            logging
+                .MinimumLevel.ControlledBy(levelSwitch)
+                .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning) // giữ log request ồn ào ngoài bộ đệm
+                .Enrich.FromLogContext()                                              // request_id từ middleware
+                .Enrich.With(new CorrelationEnricher(includeContextText: format == LogFormat.Text));
+
+            if (format == LogFormat.Json)
+                logging.WriteTo.Console(LogFormats.CreateFormatter(format));
+            else
+                logging.WriteTo.Console(outputTemplate: LogFormats.TextTemplate);
+
+            if (!string.IsNullOrWhiteSpace(file))
+                logging.AddFile(file, LogFormats.CreateFormatter(format));
+
+            logging.WriteTo.Sink(new LogBufferSink(logBuffer));
+        });
 
         return builder;
     }
