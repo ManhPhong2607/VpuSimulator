@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using VpuSimulator.Application.Commands;
 using VpuSimulator.Application.State;
 using VpuSimulator.Application.Events;
+using VpuSimulator.Application.Interfaces.Metrics;
 
 namespace VpuSimulator.Application.Scheduling;
 
@@ -123,6 +124,7 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
     private readonly Dictionary<string, SimulationProfile> _identityProfiles = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Task, byte> _disposing = new();
     private bool _disposed;
+    private readonly ISimulatorMetrics _metrics;
 
     /// <param name="seed">Seed đã được <see cref="SimulationSeed.Resolve"/> (khác 0).</param>
     /// <param name="fixedPeriodSeconds">Chu kỳ cố định của rule density (FR-SIM-13); null hoặc trả null/≤ 0 thì profile quyết định nhịp.</param>
@@ -134,7 +136,8 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
         UnitEmitterFactory emitterFactory,
         Func<UnitConfigView, double?>? fixedPeriodSeconds = null,
         ILoggerFactory? loggerFactory = null,
-        SseEventBus? sse = null)
+        SseEventBus? sse = null,
+        ISimulatorMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(time);
@@ -157,6 +160,7 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
         _sse = sse;
         _logger.LogInformation("Simulation seed {Seed}, profile {Profile}, arm delay {ArmDelay}", seed, profile.Name,
             armDelay);
+        _metrics = metrics ?? NullSimulatorMetrics.Instance;
     }
 
     public long Seed { get; }
@@ -596,7 +600,7 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
                     var config = new UnitConfig(view);
                     var runner = new UnitRunner(
                         key, Seed, _identityProfiles.GetValueOrDefault(key.AppId, _profile), _armDelay, _time,
-                        _emitterFactory(key, config), resetTimer, epoch, _loggerFactory.CreateLogger<UnitRunner>());
+                        _emitterFactory(key, config), resetTimer, epoch, _loggerFactory.CreateLogger<UnitRunner>(), _metrics);
                     _units[key] = new Entry(runner, config);
                     runner.Start(effective);
                     _logger.LogInformation("Unit {Unit} được tạo (epoch {Epoch}, auto {Auto})", key, epoch, effective);

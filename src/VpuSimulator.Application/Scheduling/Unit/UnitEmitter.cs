@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using VpuSimulator.Application.Commands;
 using VpuSimulator.Application.Interfaces.Messaging;
+using VpuSimulator.Application.Interfaces.Metrics;
 using VpuSimulator.Application.Interfaces.Simulation;
 using VpuSimulator.Application.Messaging;
 using VpuSimulator.Domain;
@@ -36,11 +37,13 @@ public static class UnitEmitter
         ILogger? logger = null,
         FixedValues? fixedValues = null,
         SimulationMode mode = SimulationMode.Simulated,
-        Action<UnitKey>? onEmitted = null)
+        Action<UnitKey>? onEmitted = null,
+        ISimulatorMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(brokerResolver);
         ArgumentNullException.ThrowIfNull(correlationStore);
+        metrics ??= NullSimulatorMetrics.Instance;
 
         return (UnitKey key, IUnitConfigSource config) =>
         {
@@ -147,7 +150,8 @@ public static class UnitEmitter
 
                 var routingKey = RoutingKeys.Data(unit.TaskId);
                 await broker.PublishAsync(routingKey, envelope, cancellationToken).ConfigureAwait(false);
-
+                metrics.EventEmitted(key, def.EmittedGroup);
+                
                 // Sau khi publish thành công -> áp dụng state proposals qua TryCommit
                 void ApplyProposals()
                 {

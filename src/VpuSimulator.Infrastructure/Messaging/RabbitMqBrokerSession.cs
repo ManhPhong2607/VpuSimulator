@@ -5,6 +5,7 @@ using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using VpuSimulator.Application.Interfaces;
 using VpuSimulator.Application.Interfaces.Messaging;
+using VpuSimulator.Application.Interfaces.Metrics;
 using VpuSimulator.Application.Logging;
 using VpuSimulator.Application.Messaging;
 using VpuSimulator.Application.Options;
@@ -33,6 +34,7 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
     private readonly SemaphoreSlim _publishLock = new(1, 1);
     private static readonly TimeSpan StableConnection = TimeSpan.FromSeconds(30);
     private readonly RuntimeLogSettings? _logSettings;
+    private readonly ISimulatorMetrics _metrics;
 
     private Task? _runTask;
     private volatile IChannel? _channel;
@@ -47,7 +49,8 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
         TimeProvider time,
         ILogger? logger = null,
         JsonSerializerOptions? json = null,
-        RuntimeLogSettings? logSettings = null)
+        RuntimeLogSettings? logSettings = null,
+        ISimulatorMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(brokerName);
@@ -62,6 +65,7 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
         // Mặc định của System.Text.Json KHÔNG bỏ key null → "detail": null vẫn có mặt. Đừng bật DefaultIgnoreCondition.
         _json = json ?? new JsonSerializerOptions();
         _logSettings = logSettings;
+        _metrics = metrics ?? NullSimulatorMetrics.Instance;
     }
 
     public bool IsConnected => _connected;
@@ -84,6 +88,21 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
     }
 
     public async Task PublishAsync(string routingKey, object envelope, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await PublishCoreAsync(routingKey, envelope, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Mọi lỗi publish (chưa kết nối, mất kết nối giữa chừng, quá hạn đã đổi thành TimeoutException) đều được đếm.
+            // OperationCanceledException còn lại là do chính caller huỷ (gỡ identity, tắt tiến trình): không phải lỗi.
+            _metrics.PublishFailed(_appId, RoutingKeys.KindOf(routingKey));
+            throw;
+        }
+    }
+
+    private async Task PublishCoreAsync(string routingKey, object envelope, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(routingKey);
         ArgumentNullException.ThrowIfNull(envelope);
@@ -156,9 +175,13 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
     private async Task RunAsync(CancellationToken ct)
     {
         var delay = _options.ReconnectMin;
+        var attempt = 0;
 
         while (!ct.IsCancellationRequested)
         {
+            attempt++;
+            var isRetry = attempt > 1;    // lần 1 là kết nối ban đầu; từ lần 2 mới là kết nối lại
+            var established = false;      // lần này đã nối được tới mức sẵn sàng chưa
             IConnection? connection = null;
             IChannel? channel = null;
             try
@@ -216,6 +239,8 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
                 _channelReady = true;
                 var connectedAt = _time.GetTimestamp(); // backoff chỉ về đầu khi kết nối sống đủ lâu
                 _logger.LogInformation("Identity {AppId} connected to broker '{Broker}' ({Target})", _appId, _brokerName, _options);
+                established = true;
+                if (isRetry) _metrics.BrokerReconnect(_appId, "success");
 
                 await InvokeOnConnectedAsync(ct).ConfigureAwait(false);
                 _connected = true;
@@ -235,11 +260,13 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
             }
             catch (ExchangeMissingException ex)
             {
+                if (isRetry) _metrics.BrokerReconnect(_appId, "failure");
                 // Không truyền ex vào LogWarning để không in stack trace mỗi lần thử lại.
                 _logger.LogWarning("Identity {AppId}: {Message} Thử lại sau {Delay}.", _appId, ex.Message, delay);
             }
             catch (Exception ex)
             {
+                if (isRetry && !established) _metrics.BrokerReconnect(_appId, "failure");
                 _logger.LogWarning(ex, "Identity {AppId} cannot use broker '{Broker}' ({Target}); retry in {Delay}",
                     _appId, _brokerName, _options, delay);
             }
@@ -293,6 +320,7 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
             catch (Exception ex)
             {
                 // Nuốt lỗi: một bản tin hỏng không được làm đứt consumer hay vòng reconnect. Không log body.
+                _metrics.PanicRecovered("inbound_handler");
                 _logger.LogError(ex, "Identity {AppId}: handler failed on '{RoutingKey}' ({Bytes} bytes); message dropped",
                     _appId, message.RoutingKey, message.Body.Length);
             }

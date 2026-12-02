@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using VpuSimulator.Application.Interfaces.Metrics;
 using VpuSimulator.Domain;
 
 namespace VpuSimulator.Application.Scheduling;
@@ -57,6 +58,7 @@ public sealed class UnitRunner : IAsyncDisposable
     private long _ticksDropped;
     private long _ticksDeferred;
     private long _triggersRejected;
+    private readonly ISimulatorMetrics _metrics;
 
     /// epoch: Số phiên khởi đầu. Nơi tạo unit giữ bộ đếm theo từng khoá và truyền vào
     public UnitRunner(
@@ -68,7 +70,8 @@ public sealed class UnitRunner : IAsyncDisposable
         UnitEmitDelegate emit,
         double? resetTimerSeconds = null,
         int epoch = 0,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        ISimulatorMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(time);
@@ -88,6 +91,7 @@ public sealed class UnitRunner : IAsyncDisposable
         _runToken = NextRunToken();
         _logger = logger ?? NullLogger.Instance;
         (_payloadRandom, _scheduleRandom) = CreateRandoms();
+        _metrics = metrics ?? NullSimulatorMetrics.Instance;
     }
 
     public UnitKey Key => _key;
@@ -359,6 +363,7 @@ public sealed class UnitRunner : IAsyncDisposable
                 {
                     // FR-SIM-11: lần phát lỗi chỉ ghi log, unit vẫn tiếp tục ở lần sau.
                     _logger.LogError(ex, "Unit {Unit}: lần phát lỗi, vẫn tiếp tục ở lần sau", _key);
+                    _metrics.PanicRecovered("unit_emit");
                     outcome = RuleOutcome.Error;
                 }
 
@@ -371,6 +376,7 @@ public sealed class UnitRunner : IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogCritical(ex, "Unit {Unit}: vòng lập lịch dừng vì lỗi không mong đợi", _key);
+            _metrics.PanicRecovered("unit_loop");
         }
     }
 
@@ -428,6 +434,7 @@ public sealed class UnitRunner : IAsyncDisposable
                 break;
         }
         
+        _metrics.GenerationOutcome(_key, outcome);
         _lastOutcome = outcome;
         
         // Lần phát thuộc phiên cũ (đã Off→On trong lúc phát): lịch đã được đặt lại khi đổi phiên, kết quả này không được ghi đè.
@@ -453,6 +460,7 @@ public sealed class UnitRunner : IAsyncDisposable
             if (_nextDue is { } pending && now >= pending)
             {
                 _ticksDropped++;
+                _metrics.TickSkipped(_key, TickSkipReason.InFlight);
                 _nextDue = ComputeNextDueLocked(now);
             }
 
@@ -470,6 +478,7 @@ public sealed class UnitRunner : IAsyncDisposable
         if (result.Deferred)
         {
             _ticksDeferred++;
+            _metrics.TickSkipped(_key, TickSkipReason.MinGap);
         }
 
         return result.Due;

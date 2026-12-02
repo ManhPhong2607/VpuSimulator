@@ -50,7 +50,7 @@ public sealed class ControlTaskCommandHandler : ICommandHandler
         {
             if (!string.Equals(controlWord, "reload", StringComparison.OrdinalIgnoreCase))
             {
-                _stats.Increment(CommandStatNames.ControlWordUnsupported);
+                _stats.Reject(appId, CommandStatNames.ControlWordUnsupported);
                 _logger.LogWarning("Identity {AppId}: cntrl-task có control-word '{ControlWord}' chưa được hỗ trợ, bỏ qua", appId, controlWord);
                 return Task.CompletedTask;
             }
