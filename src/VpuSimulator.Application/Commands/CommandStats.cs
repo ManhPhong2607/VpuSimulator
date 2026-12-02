@@ -3,7 +3,7 @@ using VpuSimulator.Application.Interfaces.Metrics;
 
 namespace VpuSimulator.Application.Commands;
 
-/// <summary>Tên các bộ đếm xử lý lệnh (SRS FR-CMD-3, 9, 10, 11, 12). Control API và /metrics đọc qua CommandStats.Snapshot</summary>
+//Tên các bộ đếm xử lý lệnh (SRS FR-CMD-3, 9, 10, 11, 12). Control API và /metrics đọc qua CommandStats.Snapshot
 public static class CommandStatNames
 {
     public const string Malformed = "commands_malformed";           //Lệnh sai định dạng (FR-CMD-9)
@@ -16,7 +16,7 @@ public static class CommandStatNames
     public static string RuleUnsupported(string ruleName) => $"rules_unsupported:{ruleName}";   //Rule bị bỏ vì tên chưa hỗ trợ, đếm riêng theo tên
 }
 
-/// <summary>Bộ đếm trong bộ nhớ, an toàn khi gọi từ nhiều luồng.</summary>
+//Bộ đếm trong bộ nhớ, an toàn khi gọi từ nhiều luồng
 public sealed class CommandStats
 {
     private readonly ConcurrentDictionary<string, long> _counts = new(StringComparer.Ordinal);
@@ -34,21 +34,21 @@ public sealed class CommandStats
 
     public IReadOnlyDictionary<string, long> Snapshot() => new Dictionary<string, long>(_counts);
 
-    /// <summary>Lệnh hoặc phần tử bị từ chối: tăng bộ đếm cũ (cho /status) và báo metrics theo identity.</summary>
+    //Lệnh hoặc phần tử bị từ chối: tăng bộ đếm cũ (cho /status) và báo metrics theo identity
     public void Reject(string appId, string statName)
     {
         Increment(statName);
         _metrics.CommandRejected(appId, ReasonOf(statName));
     }
 
-    /// <summary>Rule chưa hỗ trợ bị bỏ: đếm riêng theo tên như trước, đồng thời báo metrics.</summary>
+    //Rule chưa hỗ trợ bị bỏ: đếm riêng theo tên như trước, đồng thời báo metrics
     public void RuleSkipped(string appId, string ruleName)
     {
         Increment(CommandStatNames.RuleUnsupported(ruleName));
         _metrics.RuleSkipped(appId, ruleName);
     }
 
-    /// <summary>Handler xử lý xong lệnh mà không ném exception.</summary>
+    //Handler xử lý xong lệnh mà không ném exception
     public void Handled(string appId, string command) => _metrics.CommandHandled(appId, command);
 
     // Nhãn reason của commands_rejected_total: tên ngắn, ổn định, không lẫn tiền tố "commands_"

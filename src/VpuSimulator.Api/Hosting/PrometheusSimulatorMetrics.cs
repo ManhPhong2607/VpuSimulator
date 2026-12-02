@@ -36,6 +36,9 @@ public sealed class PrometheusSimulatorMetrics : ISimulatorMetrics
     private readonly Counter _brokerReconnects = Metrics.CreateCounter(
         "broker_reconnects_total", "Số lần kết nối lại broker, theo kết quả.", "app_id", "result");
 
+    private readonly Counter _correlationEvicted = Metrics.CreateCounter(
+        "correlation_evicted_total", "Số mục correlation bị loại.", "app_id", "store", "reason");
+
     public void EventEmitted(UnitKey key, int? emittedGroup) =>
         _eventsEmitted.WithLabels(key.AppId, key.TaskId, key.RuleName, GroupName(emittedGroup)).Inc();
 
@@ -62,6 +65,9 @@ public sealed class PrometheusSimulatorMetrics : ISimulatorMetrics
 
     public void BrokerReconnect(string appId, string result) =>
         _brokerReconnects.WithLabels(appId, result).Inc();
+
+    public void CorrelationEvicted(string appId, string store, string reason) =>
+        _correlationEvicted.WithLabels(appId, store, reason).Inc();
 
     // Nhãn nhóm giống GET /rules (EmittedGroup trong RuleDefinition)
     private static string GroupName(int? group) => group switch

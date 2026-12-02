@@ -74,7 +74,10 @@ public static class MessagingServiceCollectionExtensions
 
         // Kho lưu trữ correlation liên kết dữ liệu giữa các bài toán (#1 và #6)
         services.AddSingleton(CorrelationOptions.Default);
-        services.AddSingleton<ICorrelationStore, InMemoryCorrelationStore>();
+        // Một thể hiện duy nhất, hai cách nhìn: kho cho rule (ICorrelationStore) và bộ đọc số lượng cho metrics
+        services.AddSingleton<InMemoryCorrelationStore>();
+        services.AddSingleton<ICorrelationStore>(sp => sp.GetRequiredService<InMemoryCorrelationStore>());
+        services.AddSingleton<ICorrelationStats>(sp => sp.GetRequiredService<InMemoryCorrelationStore>());
 
         // Chính sách follow-up cho các rule có chu kỳ tiếp diễn (Illegal Stop, Traffic Signal Violation)
         services.AddSingleton<IFollowUpPolicy, DefaultFollowUpPolicy>();

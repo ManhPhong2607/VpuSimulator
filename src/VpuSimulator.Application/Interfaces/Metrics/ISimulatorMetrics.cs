@@ -36,6 +36,9 @@ public interface ISimulatorMetrics
 
     //Kết quả một lần kết nối lại broker (broker_reconnects_total). result: success | failure
     void BrokerReconnect(string appId, string result);
+
+    //Một mục correlation bị loại (correlation_evicted_total). store: tên kho. reason: CorrelationEvictReason
+    void CorrelationEvicted(string appId, string store, string reason);
 }
 
 //Giá trị nhãn <c>reason</c> của ticks_skipped_total (Phụ lục B). model_busy sẽ thêm khi làm chế độ model
@@ -43,6 +46,13 @@ public static class TickSkipReason
 {
     public const string InFlight = "in_flight";   // tick đến khi lần phát trước chưa xong: bị bỏ
     public const string MinGap = "min_gap";       // tick đến sớm hơn min_gap: bị lùi tới last_emit + min_gap
+}
+
+//Giá trị nhãn reason của correlation_evicted_total
+public static class CorrelationEvictReason
+{
+    public const string Ttl = "ttl";             // mục hết hạn bị gỡ
+    public const string Capacity = "capacity";   // vượt MaxPerIdentity: gỡ mục cũ nhất
 }
 
 //Bản không làm gì: dùng khi không truyền metrics (test, dry-run)
@@ -58,4 +68,5 @@ public sealed class NullSimulatorMetrics : ISimulatorMetrics
     public void PanicRecovered(string site) { }
     public void PublishFailed(string appId, string kind) { }
     public void BrokerReconnect(string appId, string result) { }
+    public void CorrelationEvicted(string appId, string store, string reason) { }
 }

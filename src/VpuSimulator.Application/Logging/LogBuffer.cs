@@ -50,7 +50,7 @@ public sealed class LogBuffer
         }
     }
     
-    // n dòng gần nhất, MỚI NHẤT TRƯỚC. n lớn hơn số dòng đang có thì trả hết, n < 1 thì trả rỗng.
+    // n dòng gần nhất, MỚI NHẤT TRƯỚC. n lớn hơn số dòng đang có thì trả hết, n < 1 thì trả rỗng
     public IReadOnlyList<LogEntry> Latest(int n)
     {
         if (n < 1) return [];
