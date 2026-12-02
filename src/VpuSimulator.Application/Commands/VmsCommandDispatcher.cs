@@ -33,7 +33,8 @@ public sealed class VmsCommandDispatcher : IInboundMessageHandler
         _metrics = metrics ?? NullSimulatorMetrics.Instance;
     }
 
-    public async Task HandleAsync(string appId, IMessageBroker broker, InboundMessage message, CancellationToken cancellationToken)
+    public async Task HandleAsync(string appId, IMessageBroker broker, InboundMessage message,
+        CancellationToken cancellationToken)
     {
         var parsed = VmsCommandParser.Parse(message.Body);
         if (!parsed.IsSuccess)
@@ -56,10 +57,14 @@ public sealed class VmsCommandDispatcher : IInboundMessageHandler
             return;
         }
 
-        _logger.LogInformation("Identity {AppId}: nhận lệnh {Command} (envelope uuid {Uuid})", appId, envelope.Command, envelope.Uuid);
+        using var scope = _logger.BeginScope(ScopeOf(envelope));
+
+        _logger.LogInformation("Identity {AppId}: nhận lệnh {Command} (envelope uuid {Uuid})", appId, envelope.Command,
+            envelope.Uuid);
         try
         {
-            await handler.HandleAsync(new CommandContext(appId, broker, message, envelope), cancellationToken).ConfigureAwait(false);
+            await handler.HandleAsync(new CommandContext(appId, broker, message, envelope), cancellationToken)
+                .ConfigureAwait(false);
             _stats.Handled(appId, envelope.Command);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -70,7 +75,15 @@ public sealed class VmsCommandDispatcher : IInboundMessageHandler
         {
             _stats.Reject(appId, CommandStatNames.Failed);
             _metrics.PanicRecovered("command_handler");
-            _logger.LogError(ex, "Identity {AppId}: xử lý lệnh {Command} gặp lỗi, bỏ qua lệnh này", appId, envelope.Command);
+            _logger.LogError(ex, "Identity {AppId}: xử lý lệnh {Command} gặp lỗi, bỏ qua lệnh này", appId,
+                envelope.Command);
         }
+    }
+
+    private static Dictionary<string, object> ScopeOf(VmsEnvelope envelope)
+    {
+        var scope = new Dictionary<string, object> { ["Command"] = envelope.Command };
+        if (!string.IsNullOrEmpty(envelope.Uuid)) scope["Uuid"] = envelope.Uuid;
+        return scope;
     }
 }
