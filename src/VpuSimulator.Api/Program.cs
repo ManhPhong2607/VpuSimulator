@@ -7,12 +7,21 @@ using VpuSimulator.Application.Events;
 // Tách cờ --check-config khỏi args TRƯỚC khi tạo builder: provider dòng lệnh của .NET
 // sẽ nuốt "--check-config" như một khoá cấu hình (và có thể nuốt luôn đối số đứng sau nó).
 const string CheckConfigFlag = "--check-config";
+const string DryRunFlag = "--dry-run";   // NFR-USE-5: chạy không cần broker
 var checkConfigOnly = args.Contains(CheckConfigFlag);
-var builder = WebApplication.CreateBuilder(args.Where(a => a != CheckConfigFlag).ToArray());
+var dryRun = args.Contains(DryRunFlag);
+var builder = WebApplication.CreateBuilder(args.Where(a => a != CheckConfigFlag && a != DryRunFlag).ToArray());
+
+// Dry-run không cần broker, nên cũng không bắt người dùng khai báo Messaging:Brokers.
+// Chưa có target nào thì tạo target "default" giả để các kiểm tra cấu hình hiện có vẫn đúng.
+if (dryRun && !builder.Configuration.GetSection("Messaging:Brokers").GetChildren().Any())
+    builder.Configuration.AddInMemoryCollection(
+        new Dictionary<string, string?> { ["Messaging:Brokers:default:Host"] = "dry-run" });
 
 var configErrors = ConfigValidation.Validate(builder.Configuration);
 if (checkConfigOnly)
 {
+    if (dryRun) Console.Out.WriteLine("Chế độ dry-run: không kết nối broker.");
     ConfigReport.Write(Console.Out, builder.Configuration, configErrors);
     return configErrors.Count == 0 ? 0 : 1;   // 0 = hợp lệ, 1 = có lỗi (SRS không quy định mã thoát, đây là quy ước của tôi)
 }
@@ -25,11 +34,13 @@ if (configErrors.Count > 0)
 // ── 1. Đăng ký dịch vụ ─────────────────────────────────────────────────────────
 builder.AddVpuLogging();
 builder.Services.AddSingleton<SseEventBus>();
-builder.Services.AddVpuMessaging(builder.Configuration);
+builder.Services.AddVpuMessaging(builder.Configuration, dryRun);
 builder.Services.AddSingleton<VpuMetrics>();
 builder.AddVpuApiHost();
 
 var app = builder.Build();
+if (dryRun)
+    app.Logger.LogWarning("DRY-RUN: không kết nối broker; bản tin chỉ được ghi log (xem GET /api/v1/logs; bật Log:Level=debug hoặc Log:Verbose=true để thấy). Không nhận được lệnh từ VMS.");
 
 // Tạo VpuMetrics ngay lúc khởi động để nó đăng ký callback cập nhật gauge trước lần scrape đầu tiên
 app.Services.GetRequiredService<VpuMetrics>();

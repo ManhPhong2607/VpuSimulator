@@ -24,7 +24,7 @@ namespace VpuSimulator.Api.Hosting;
 public static class MessagingServiceCollectionExtensions
 {
     // Đăng ký toàn bộ phần heartbeat/identity. Gọi 1 dòng trong Program.cs: builder.Services.AddVpuMessaging(builder.Configuration)
-    public static IServiceCollection AddVpuMessaging(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddVpuMessaging(this IServiceCollection services, IConfiguration configuration, bool dryRun = false)
     {
         var options = configuration.GetStrict<MessagingOptions>("Messaging");
         // Scheduler / mô phỏng: gộp, kiểm tra, dừng ngay nếu sai (FR-CFG-2)
@@ -65,12 +65,23 @@ public static class MessagingServiceCollectionExtensions
 
         services.AddSingleton(new AppClock(TimeProvider.System.GetUtcNow())); // truyền instance: tạo ngay lúc khởi động
 
-        services.AddSingleton<IMessageBrokerFactory>(sp => new RabbitMqBrokerFactory(
-            options.Brokers,
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILoggerFactory>(),
-            sp.GetService<RuntimeLogSettings>(),
-            sp.GetRequiredService<ISimulatorMetrics>()));
+        if (dryRun)
+        {
+            services.AddSingleton<IMessageBrokerFactory>(sp => new DryRunBrokerFactory(
+                options.Brokers.Keys,
+                sp.GetRequiredService<ILoggerFactory>(),
+                sp.GetService<RuntimeLogSettings>(),
+                sp.GetRequiredService<ISimulatorMetrics>()));
+        }
+        else
+        {
+            services.AddSingleton<IMessageBrokerFactory>(sp => new RabbitMqBrokerFactory(
+                options.Brokers,
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILoggerFactory>(),
+                sp.GetService<RuntimeLogSettings>(),
+                sp.GetRequiredService<ISimulatorMetrics>()));
+        }
 
         // Kho lưu trữ correlation liên kết dữ liệu giữa các bài toán (#1 và #6)
         services.AddSingleton(CorrelationOptions.Default);
