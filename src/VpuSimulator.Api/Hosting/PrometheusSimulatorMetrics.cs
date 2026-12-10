@@ -39,6 +39,9 @@ public sealed class PrometheusSimulatorMetrics : ISimulatorMetrics
     private readonly Counter _correlationEvicted = Metrics.CreateCounter(
         "correlation_evicted_total", "Số mục correlation bị loại.", "app_id", "store", "reason");
 
+    private readonly Counter _frameOutcomes = Metrics.CreateCounter(
+        "frame_outcomes_total", "Kết quả lấy frame cho sự kiện, theo provider.", "provider", "outcome");
+
     public void EventEmitted(UnitKey key, int? emittedGroup) =>
         _eventsEmitted.WithLabels(key.AppId, key.TaskId, key.RuleName, GroupName(emittedGroup)).Inc();
 
@@ -68,6 +71,9 @@ public sealed class PrometheusSimulatorMetrics : ISimulatorMetrics
 
     public void CorrelationEvicted(string appId, string store, string reason) =>
         _correlationEvicted.WithLabels(appId, store, reason).Inc();
+
+    public void FrameAcquired(string provider, string outcome) =>
+        _frameOutcomes.WithLabels(provider, outcome).Inc();
 
     // Nhãn nhóm giống GET /rules (EmittedGroup trong RuleDefinition)
     private static string GroupName(int? group) => group switch

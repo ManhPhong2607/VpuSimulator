@@ -1,8 +1,10 @@
 using VpuSimulator.Api.Logging;
 using VpuSimulator.Application.Configuration;
+using VpuSimulator.Application.Frames;
 using VpuSimulator.Application.Options;
 using VpuSimulator.Application.Scheduling;
 using VpuSimulator.Application.Security;
+using VpuSimulator.Infrastructure.Frames;
 
 namespace VpuSimulator.Api.Hosting;
 
@@ -13,7 +15,7 @@ namespace VpuSimulator.Api.Hosting;
 public static class ConfigValidation
 {
     public const string DeferredNote =
-        "Các kiểm tra ngữ nghĩa của Messaging/Scheduler/Profiles sẽ chạy sau khi sửa các lỗi trên.";
+        "Các kiểm tra ngữ nghĩa của Messaging/Scheduler/Profiles/Frames sẽ chạy sau khi sửa các lỗi trên.";
     public static IReadOnlyList<string> Validate(IConfiguration configuration)
     {
         var errors = new List<string>(ConfigShapeChecker.Check(configuration));
@@ -49,7 +51,7 @@ public static class ConfigValidation
         // Các kiểm tra cần bind chỉ chạy khi hình dạng đúng, vì bind sai kiểu sẽ cho kết quả vô nghĩa
         if (!shapeOk)
         {
-            errors.Add(DeferredNote );
+            errors.Add(DeferredNote);
             return errors;
         }
 
@@ -61,6 +63,13 @@ public static class ConfigValidation
             var profiles = configuration.GetStrict<Dictionary<string, ProfileOptions>>("Profiles");
 
             errors.AddRange(MessagingConfigValidator.Validate(messaging));
+
+            // Frames (FR-FRM-6): phần thuần tuý trước, phần cần đọc đĩa (fixture) sau
+            var framesOptions = configuration.GetStrict<FramesOptions>("Frames");
+            if (FramesSettings.TryResolve(framesOptions, out var frameSettings, out var frameErrors))
+                errors.AddRange(FrameProviderFactory.Check(frameSettings));
+            else
+                errors.AddRange(frameErrors);
 
             if (SimulationSettings.TryResolve(scheduler, simulation, profiles, out var settings, out var settingsErrors))
             {

@@ -39,6 +39,9 @@ public interface ISimulatorMetrics
 
     //Một mục correlation bị loại (correlation_evicted_total). store: tên kho. reason: CorrelationEvictReason
     void CorrelationEvicted(string appId, string store, string reason);
+
+    //Kết quả một lần lấy frame (frame_outcomes_total, FR-FRM). provider: bypass | fixture | live. outcome: success | fallback | error
+    void FrameAcquired(string provider, string outcome);
 }
 
 //Giá trị nhãn <c>reason</c> của ticks_skipped_total (Phụ lục B). model_busy sẽ thêm khi làm chế độ model
@@ -69,4 +72,5 @@ public sealed class NullSimulatorMetrics : ISimulatorMetrics
     public void PublishFailed(string appId, string kind) { }
     public void BrokerReconnect(string appId, string result) { }
     public void CorrelationEvicted(string appId, string store, string reason) { }
+    public void FrameAcquired(string provider, string outcome) { }
 }
