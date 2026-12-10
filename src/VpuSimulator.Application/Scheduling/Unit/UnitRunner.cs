@@ -49,6 +49,7 @@ public sealed class UnitRunner : IAsyncDisposable
     private DateTimeOffset? _lastEmitAt; // lần phát THÀNH CÔNG (Emitted) cuối, dùng cho min_gap
     private DateTimeOffset? _lastCompletion; // lúc lần phát gần nhất kết thúc, dù kết quả gì
     private RuleOutcome? _lastOutcome; // kết quả của lần phát gần nhất (mọi loại kết quả), phục vụ last_result
+    private UnitLastMessage? _lastMessage; // bản tin data publish thành công gần nhất; chỉ ghi trong TryCommit (đang giữ _gate)
     private TaskCompletionSource _wake = NewWake();
     private Task? _loop;
     private long _emitted;
@@ -231,6 +232,11 @@ public sealed class UnitRunner : IAsyncDisposable
 
     private static long NextRunToken() => Interlocked.Increment(ref s_nextRunToken);
 
+    public UnitLastMessage? LastMessage
+    {
+        get { lock (_gate) { return _lastMessage; } }
+    }
+
     public UnitSnapshot Snapshot()
     {
         lock (_gate)
@@ -336,7 +342,9 @@ public sealed class UnitRunner : IAsyncDisposable
                     var runToken = _runToken;
                     context = new UnitEmitContext(_key, _epoch, runToken, _payloadRandom, manual, now,
                         commit => TryCommit(runToken, commit),
-                        CoalesceTimestamps: _profile.CoalesceTimestamps);
+                        CoalesceTimestamps: _profile.CoalesceTimestamps,
+                        BypassFrames: _profile.BypassFrames,
+                        RecordLastMessage: msg => _lastMessage = msg);
                 }
 
                 RuleOutcome outcome;

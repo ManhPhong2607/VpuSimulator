@@ -11,7 +11,9 @@ public sealed record UnitEmitContext(
     bool IsManual,
     DateTimeOffset Now,
     Func<Action, bool>? TryCommit = null,
-    bool CoalesceTimestamps = false);
+    bool CoalesceTimestamps = false,
+    bool BypassFrames = false,
+    Action<UnitLastMessage>? RecordLastMessage = null);
 
 /// <summary>
 /// Hàm "phát một lần". Phải tôn trọng cancellationToken: gỡ unit khi đang phát thì token bị huỷ (FR-SIM-15).

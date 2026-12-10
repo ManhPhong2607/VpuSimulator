@@ -28,6 +28,7 @@ public static partial class ControlApiEndpoints
         // Bài toán (Unit)
         api.MapGet("/units", GetUnits);
         api.MapGet("/units/{appId}/{task}/{roi}", GetUnit);
+        api.MapGet("/units/{appId}/{task}/{roi}/last-message", GetUnitLastMessage);
         api.MapPost("/units/{appId}/{task}/{roi}/trigger", TriggerUnit);
         api.MapPost("/units/{appId}/{task}/{roi}/auto", SetUnitAuto);
         api.MapPut("/units/{appId}/{task}/{roi}/rule-conf", PutRuleConf);

@@ -2,6 +2,7 @@ using Prometheus;
 using VpuSimulator.Api.Endpoints;
 using VpuSimulator.Api.Hosting;
 using VpuSimulator.Application.Events;
+using VpuSimulator.Application.Interfaces.Frames;
 
 // ── 0. Kiểm tra cấu hình (FR-CFG-2, FR-CFG-4) ──────────────────────────────────
 // Tách cờ --check-config khỏi args TRƯỚC khi tạo builder: provider dòng lệnh của .NET
@@ -44,6 +45,8 @@ if (dryRun)
 
 // Tạo VpuMetrics ngay lúc khởi động để nó đăng ký callback cập nhật gauge trước lần scrape đầu tiên
 app.Services.GetRequiredService<VpuMetrics>();
+// FR-FRM-6: provider frame được tạo lười, nên ép tạo ngay để cấu hình hỏng làm khởi động thất bại
+app.Services.GetRequiredService<IFrameProvider>();
 
 // ── 2. Pipeline ────────────────────────────────────────────────────────────────
 app.UseMiddleware<RequestIdLogMiddleware>();
