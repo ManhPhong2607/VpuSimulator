@@ -1,8 +1,10 @@
 using VpuSimulator.Application.Commands;
 using VpuSimulator.Application.Configuration;
 using VpuSimulator.Application.Events;
+using VpuSimulator.Application.Frames;
 using VpuSimulator.Application.Identity;
 using VpuSimulator.Application.Interfaces;
+using VpuSimulator.Application.Interfaces.Frames;
 using VpuSimulator.Application.Interfaces.Messaging;
 using VpuSimulator.Application.Interfaces.Metrics;
 using VpuSimulator.Application.Interfaces.Simulation;
@@ -13,6 +15,7 @@ using VpuSimulator.Application.Scheduling;
 using VpuSimulator.Application.State;
 using VpuSimulator.Domain.Enums;
 using VpuSimulator.Domain.FollowUp;
+using VpuSimulator.Infrastructure.Frames;
 using VpuSimulator.Infrastructure.Messaging;
 using VpuSimulator.Infrastructure.Persistence;
 using VpuSimulator.Infrastructure.Rules;
@@ -24,7 +27,7 @@ namespace VpuSimulator.Api.Hosting;
 public static class MessagingServiceCollectionExtensions
 {
     // Đăng ký toàn bộ phần heartbeat/identity. Gọi 1 dòng trong Program.cs: builder.Services.AddVpuMessaging(builder.Configuration)
-    public static IServiceCollection AddVpuMessaging(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddVpuMessaging(this IServiceCollection services, IConfiguration configuration, bool dryRun = false)
     {
         var options = configuration.GetStrict<MessagingOptions>("Messaging");
         // Scheduler / mô phỏng: gộp, kiểm tra, dừng ngay nếu sai (FR-CFG-2)
@@ -61,16 +64,39 @@ public static class MessagingServiceCollectionExtensions
 
         services.AddSingleton(options);
 
+        // Frame (FR-FRM): chọn provider theo Frames:Provider, dừng ngay nếu cấu hình sai (FR-FRM-6)
+        var framesOptions = configuration.GetStrict<FramesOptions>("Frames");
+        if (!FramesSettings.TryResolve(framesOptions, out var framesSettings, out var framesErrors))
+        {
+            throw new InvalidOperationException(
+                "Cấu hình Frames không hợp lệ:" + Environment.NewLine + string.Join(Environment.NewLine, framesErrors));
+        }
+
+        services.AddSingleton(framesSettings);
+        services.AddSingleton<IFrameProvider>(sp => FrameProviderFactory.Create(
+            framesSettings, sp.GetRequiredService<ILoggerFactory>().CreateLogger("VpuSimulator.Frames")));
+
         services.AddSingleton(TimeProvider.System);
 
         services.AddSingleton(new AppClock(TimeProvider.System.GetUtcNow())); // truyền instance: tạo ngay lúc khởi động
 
-        services.AddSingleton<IMessageBrokerFactory>(sp => new RabbitMqBrokerFactory(
-            options.Brokers,
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILoggerFactory>(),
-            sp.GetService<RuntimeLogSettings>(),
-            sp.GetRequiredService<ISimulatorMetrics>()));
+        if (dryRun)
+        {
+            services.AddSingleton<IMessageBrokerFactory>(sp => new DryRunBrokerFactory(
+                options.Brokers.Keys,
+                sp.GetRequiredService<ILoggerFactory>(),
+                sp.GetService<RuntimeLogSettings>(),
+                sp.GetRequiredService<ISimulatorMetrics>()));
+        }
+        else
+        {
+            services.AddSingleton<IMessageBrokerFactory>(sp => new RabbitMqBrokerFactory(
+                options.Brokers,
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILoggerFactory>(),
+                sp.GetService<RuntimeLogSettings>(),
+                sp.GetRequiredService<ISimulatorMetrics>()));
+        }
 
         // Kho lưu trữ correlation liên kết dữ liệu giữa các bài toán (#1 và #6)
         services.AddSingleton(CorrelationOptions.Default);
@@ -118,7 +144,9 @@ public static class MessagingServiceCollectionExtensions
                             });
                         }
                     },
-                    metrics: sp.GetRequiredService<ISimulatorMetrics>()),
+                    metrics: sp.GetRequiredService<ISimulatorMetrics>(),
+                    frames: sp.GetRequiredService<IFrameProvider>(),
+                    fallbackImageKey: sp.GetRequiredService<FramesSettings>().Fallback.ObjectKey),
                 fixedPeriodSeconds: view => DensityPeriod.Resolve(view, sp.GetRequiredService<IRuleHandlerRegistry>()),
                 loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
                 sse: sse,

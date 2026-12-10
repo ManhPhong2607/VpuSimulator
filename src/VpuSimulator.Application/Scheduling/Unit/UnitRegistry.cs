@@ -70,6 +70,8 @@ public interface IUnitRegistry : ITaskObserver
 
     // Profile này đang được dùng bởi bao nhiêu unit và bao nhiêu identity (profile riêng). Không tính profile mặc định.
     ProfileUsage UsageOfProfile(string name);
+
+    UnitLastMessage? LastMessage(UnitKey key);
 }
 
 public enum UnitAutoOutcome
@@ -164,6 +166,14 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
     }
 
     public long Seed { get; }
+
+    public UnitLastMessage? LastMessage(UnitKey key)
+    {
+        lock (_gate)
+        {
+            return _units.TryGetValue(key, out var entry) ? entry.Runner.LastMessage : null;
+        }
+    }
 
     public void TaskApplied(string appId, TaskApplyResult result)
     {

@@ -90,6 +90,13 @@ public sealed record UnitDto(
     [property: JsonPropertyName("off_reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OffReason,
     [property: JsonPropertyName("rule_conf"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? RuleConf);
 
+public sealed record LastMessageDto(
+    [property: JsonPropertyName("emitted_at")] DateTimeOffset EmittedAt,
+    [property: JsonPropertyName("routing_key")] string RoutingKey,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("size_bytes")] int SizeBytes,
+    [property: JsonPropertyName("payload")] JsonElement Payload);
+
 public sealed record StatusDto(
     [property: JsonPropertyName("identities")] int Identities,
     [property: JsonPropertyName("identities_connected")] int IdentitiesConnected,

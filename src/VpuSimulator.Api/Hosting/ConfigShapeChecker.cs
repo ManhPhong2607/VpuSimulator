@@ -35,6 +35,7 @@ public static class ConfigShapeChecker
         ("Scheduler", typeof(Application.Configuration.SchedulerOptions)),
         ("Simulation", typeof(Application.Configuration.SimulationOptions)),
         ("Profiles", typeof(Dictionary<string, Application.Configuration.ProfileOptions>)),
+        ("Frames", typeof(Application.Options.FramesOptions)),
         ("Log", typeof(LogConfigShape)),
         ("Api", typeof(ApiConfigShape)),
     ];

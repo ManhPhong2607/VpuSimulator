@@ -10,13 +10,14 @@ public static class EnvelopeMapper
     private const string TaskScope = "task-unit";
     private const string DataType = "data";
 
-    public static DataEventEnvelope Map(string appId, string taskId, DateTimeOffset now, RuleOutputEvent ev)
+    public static DataEventEnvelope Map(string appId, string taskId, DateTimeOffset now, RuleOutputEvent ev,
+        string? imageKey = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);
         ArgumentException.ThrowIfNullOrWhiteSpace(taskId);
         ArgumentNullException.ThrowIfNull(ev);
 
-        var details = MapDetails(ev);
+        var details = MapDetails(ev, imageKey);
 
         var item = new DataEventItem(
             Class: ev.Class,
@@ -34,7 +35,8 @@ public static class EnvelopeMapper
         );
 
         return new DataEventEnvelope(
-            AppId: appId,
+            // SRS §3.1.6 / CON-2: data message luôn có appid rỗng; định danh VPU nằm ở routing key và uuid (task id).
+            AppId: string.Empty,
             Scope: TaskScope,
             Type: DataType,
             Timestamp: now.ToUnixTimeMilliseconds(),
@@ -43,7 +45,7 @@ public static class EnvelopeMapper
         );
     }
 
-    private static object MapDetails(RuleOutputEvent ev) => ev switch
+    private static object MapDetails(RuleOutputEvent ev, string? imageKey) => ev switch
     {
         RecognitionEvent rec => new RecognitionEventDetails(
             EventType: rec.EventType,
@@ -51,9 +53,9 @@ public static class EnvelopeMapper
             ObjectLabel: rec.ObjectLabel,
             Tracker: rec.Tracker,
             Bbox: rec.Bbox,
-            ImageUrl: rec.ImageUrl,
-            ObjectImageUrl: rec.ObjectImageUrl,
-            ObjectCropUrl: rec.ObjectCropUrl,
+            ImageUrl: imageKey ?? rec.ImageUrl,
+            ObjectImageUrl: imageKey ?? rec.ObjectImageUrl,
+            ObjectCropUrl: imageKey ?? rec.ObjectCropUrl,
             VideoUrl: rec.VideoUrl,
             AccuracyRatio: rec.AccuracyRatio,
             AiFlowGroupType: rec.AiFlowGroupType,
@@ -74,7 +76,7 @@ public static class EnvelopeMapper
             ObjectLabel: vio.ObjectLabel,
             Tracker: vio.Tracker,
             Bbox: vio.Bbox,
-            ImageUrl: vio.ImageUrl,
+            ImageUrl: imageKey ?? vio.ImageUrl,
             VideoUrl: vio.VideoUrl,
             ImageCtxtUrl: vio.ImageCtxtUrl,
             Attributes: vio.Attributes != null
@@ -101,7 +103,7 @@ public static class EnvelopeMapper
             ObjectSize: abn.ObjectSize,
             Bbox: abn.Bbox,
             Prob: abn.Prob,
-            ImageUrl: abn.ImageUrl,
+            ImageUrl: imageKey ?? abn.ImageUrl,
             VideoUrl: abn.VideoUrl,
             IncidentType: abn.IncidentType,
             RefId: abn.RefId,

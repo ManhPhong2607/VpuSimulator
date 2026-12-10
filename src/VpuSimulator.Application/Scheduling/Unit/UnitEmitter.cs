@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using VpuSimulator.Application.Commands;
+using VpuSimulator.Application.Frames;
+using VpuSimulator.Application.Interfaces.Frames;
 using VpuSimulator.Application.Interfaces.Messaging;
 using VpuSimulator.Application.Interfaces.Metrics;
 using VpuSimulator.Application.Interfaces.Simulation;
@@ -8,6 +10,7 @@ using VpuSimulator.Application.Messaging;
 using VpuSimulator.Domain;
 using VpuSimulator.Domain.Entities;
 using VpuSimulator.Domain.Enums;
+using VpuSimulator.Domain.Events;
 using VpuSimulator.Domain.FollowUp;
 using VpuSimulator.Domain.RuleContracts;
 
@@ -38,11 +41,14 @@ public static class UnitEmitter
         FixedValues? fixedValues = null,
         SimulationMode mode = SimulationMode.Simulated,
         Action<UnitKey>? onEmitted = null,
-        ISimulatorMetrics? metrics = null)
+        ISimulatorMetrics? metrics = null,
+        IFrameProvider? frames = null,
+        string fallbackImageKey = "p2.jpg")   // IF-S3-4: ảnh fallback mặc định, DI truyền giá trị cấu hình
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(brokerResolver);
         ArgumentNullException.ThrowIfNull(correlationStore);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fallbackImageKey);
         metrics ??= NullSimulatorMetrics.Instance;
 
         return (UnitKey key, IUnitConfigSource config) =>
@@ -60,6 +66,8 @@ public static class UnitEmitter
             // Chống ngập log: chỉ cảnh báo 1 lần cho mỗi đợt sự cố
             string? unresolvedLoggedFor = null;
             bool brokerDownLogged = false;
+            bool sourceFallbackLogged = false;
+            bool urlMissingLogged = false;
 
             return async (UnitEmitContext context, CancellationToken cancellationToken) =>
             {
@@ -118,6 +126,21 @@ public static class UnitEmitter
 
                 unresolvedLoggedFor = null;
 
+                // FR-GEN-7: thiếu URL nguồn thì không phát gì. Kiểm tra TRƯỚC handler nên không rút số ngẫu nhiên
+                // (giữ nguyên chuỗi số ngẫu nhiên theo seed). Precondition đã được UnitRunner đếm.
+                if (string.IsNullOrWhiteSpace(cfg.Task.Url))
+                {
+                    if (!urlMissingLogged)
+                    {
+                        logger?.LogWarning("Unit {Unit}: task không có url nguồn, không phát sự kiện (FR-GEN-7)", key);
+                        urlMissingLogged = true;
+                    }
+
+                    return RuleOutcome.Precondition;
+                }
+
+                urlMissingLogged = false;
+                
                 // Resolve broker TRƯỚC khi chạy handler/builder (Build có thể TryDelete correlation)
                 var broker = brokerResolver(unit.AppId);
                 if (broker is null || !broker.IsConnected)
@@ -144,14 +167,56 @@ public static class UnitEmitter
                 // Bước 2 rút số ngẫu nhiên: Builder Build (dùng chung tick.Rng)
                 var build = def.Builder.Build(unit, rule, tick, decision, active);
 
-                // Dựng wire envelope
-                var stamp = context.CoalesceTimestamps ? TimestampCoalescer.FloorToSecond(context.Now) : context.Now;
-                var envelope = EnvelopeMapper.Map(unit.AppId, unit.TaskId, stamp, build.Event);
+                // FR-FRM-7: chỉ sự kiện có ảnh và không phải tick follow-up mới cần frame và object key.
+                FrameResult? frame = null;
+                string? imageKey = null;
+                if (frames is not null && decision.FollowUp is null
+                    && build.Event is RecognitionEvent or ViolationEvent or AbnormalEvent)
+                {
+                    frame = await AcquireFrameAsync(frames, metrics, logger, key, unit, cfg.Task.Url, context.BypassFrames,
+                        cancellationToken).ConfigureAwait(false);
 
-                var routingKey = RoutingKeys.Data(unit.TaskId);
-                await broker.PublishAsync(routingKey, envelope, cancellationToken).ConfigureAwait(false);
-                metrics.EventEmitted(key, def.EmittedGroup);
-                
+                    // FR-FRM-9: key được chốt SAU khi sự kiện đã dựng xong (cần event_key, nhãn, vio_type_str).
+                    // Có frame thật thì key theo IF-S3-3; ngược lại sự kiện tham chiếu ảnh fallback (IF-S3-4).
+                    if (frame is { Outcome: FrameOutcome.Success, FilePath: not null })
+                    {
+                        if (string.IsNullOrWhiteSpace(unit.SourceId) && !sourceFallbackLogged)
+                        {
+                            logger?.LogWarning(
+                                "Unit {Unit}: task không có uuid, dùng task id làm tiền tố object key", key);
+                            sourceFallbackLogged = true;
+                        }
+
+                        imageKey = ObjectKeyBuilder.ForEvent(
+                            build.Event, ObjectKeyBuilder.SourceSegment(unit.SourceId, unit.TaskId), Random.Shared);
+                    }
+                    else
+                    {
+                        imageKey = fallbackImageKey;
+                    }
+                }
+
+                UnitLastMessage? lastMessage = null;
+                try
+                {
+                    // Dựng wire envelope
+                    var stamp = context.CoalesceTimestamps ? TimestampCoalescer.FloorToSecond(context.Now) : context.Now;
+                    var envelope = EnvelopeMapper.Map(unit.AppId, unit.TaskId, stamp, build.Event, imageKey);
+
+                    var routingKey = RoutingKeys.Data(unit.TaskId);
+                    await broker.PublishAsync(routingKey, envelope, cancellationToken).ConfigureAwait(false);
+                    metrics.EventEmitted(key, def.EmittedGroup);
+
+                    // Chỉ tới được đây khi publish đã thành công. Ghi nhớ để lưu trong commit bên dưới.
+                    lastMessage = new UnitLastMessage(context.Now, routingKey, envelope);
+                }
+                finally
+                {
+                    // Chưa có upload (15.4) nên file tạm vẫn bị xoá ngay. 15.4 sẽ chuyển cặp (imageKey, frame.FilePath)
+                    // cho hàng đợi upload thay vì xoá ở đây.
+                    FrameFiles.DeleteIfTemporary(frame, logger);
+                }
+
                 // Sau khi publish thành công -> áp dụng state proposals qua TryCommit
                 void ApplyProposals()
                 {
@@ -186,7 +251,12 @@ public static class UnitEmitter
                 }
                 else
                 {
-                    context.TryCommit(ApplyProposals);
+                    context.TryCommit(() =>
+                    {
+                        ApplyProposals();
+                        // Cùng chỗ commit theo RunToken: lần phát của phiên cũ không ghi đè phiên mới.
+                        if (lastMessage is not null) context.RecordLastMessage?.Invoke(lastMessage);
+                    });
                 }
 
                 onEmitted?.Invoke(key);
@@ -282,4 +352,36 @@ public static class UnitEmitter
 
     private static int ReadInt(JsonElement obj, string name) =>
         obj.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var i) ? i : 0;
+
+    // Lấy frame cho một sự kiện. KHÔNG bao giờ làm hỏng việc phát sự kiện (FR-FRM-3): lỗi chỉ được đếm và ghi log
+    // Trả null khi không có file nào cần dọn (bypass profile hoặc lỗi).
+    private static async Task<FrameResult?> AcquireFrameAsync(
+        IFrameProvider frames, ISimulatorMetrics metrics, ILogger? logger,
+        UnitKey key, UnitInfo unit, string? rtspUrl, bool bypassFrames, CancellationToken cancellationToken)
+    {
+        if (bypassFrames)
+        {
+            // Profile bypass_frames (FR-FRM-7): không chụp, dùng ảnh fallback
+            metrics.FrameAcquired(FrameProviderNames.Bypass, FrameOutcomeLabel.Fallback);
+            return null;
+        }
+
+        try
+        {
+            var result = await frames.AcquireAsync(
+                new FrameRequest(unit.AppId, unit.TaskId, unit.SourceId, rtspUrl), cancellationToken).ConfigureAwait(false);
+            metrics.FrameAcquired(frames.Name, FrameOutcomeLabel.Of(result.Outcome));
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;   // gỡ unit hoặc tắt tiến trình, không phải lỗi chụp
+        }
+        catch (Exception ex)
+        {
+            metrics.FrameAcquired(frames.Name, FrameOutcomeLabel.Error);
+            logger?.LogWarning(ex, "Unit {Unit}: lấy frame lỗi, sự kiện vẫn được phát", key);
+            return null;
+        }
+    }
 }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using VpuSimulator.Application.Commands;
 using VpuSimulator.Application.Interfaces.Simulation;
+using VpuSimulator.Application.Messaging;
 using VpuSimulator.Application.Scheduling;
 using VpuSimulator.Application.State;
 using VpuSimulator.Domain;
@@ -47,6 +48,49 @@ public static partial class ControlApiEndpoints
         }
 
         return Results.Ok(ToUnitDto(matches[0], units, tasks, registry, eps.Current, includeRuleConf: true));
+    }
+
+    // Phải trùng JsonSerializerOptions của session broker (hiện là mặc định, json: null) để payload và size_bytes đúng bằng body đã publish.
+    private static readonly JsonSerializerOptions WireJson = new();
+
+    // GET /api/v1/units/{appID}/{task}/{roi}/last-message[?rule=]: bản tin data gần nhất unit đã publish thành công
+    // 200 kèm payload nguyên vẹn (không cắt theo max_body_log); 204 khi unit có mà chưa phát lần nào;
+    // 404 khi không có unit; 409 khi nhiều rule dùng chung roi mà thiếu ?rule=
+    public static IResult GetUnitLastMessage(
+        IUnitRegistry units,
+        string appId,
+        string task,
+        int roi,
+        [FromQuery] string? rule)
+    {
+        var matches = units.Snapshots(appId)
+            .Where(s => s.Key.TaskId == task && s.Key.RoiId == roi && (rule is null || s.Key.RuleName == rule))
+            .ToList();
+
+        if (matches.Count == 0)
+        {
+            return Results.NotFound(new ErrorDto("Không có unit khớp (app_id, task, roi, rule)."));
+        }
+
+        if (matches.Count > 1)
+        {
+            return Results.Conflict(new ErrorDto(
+                $"Nhiều rule dùng roi {roi}; thêm ?rule=<tên rule>. Các rule: {string.Join(", ", matches.Select(m => m.Key.RuleName))}."));
+        }
+
+        var message = units.LastMessage(matches[0].Key);
+        if (message is null)
+        {
+            return Results.NoContent();
+        }
+
+        var body = JsonSerializer.SerializeToUtf8Bytes(message.Envelope, message.Envelope.GetType(), WireJson);
+        return Results.Ok(new LastMessageDto(
+            message.EmittedAt,
+            message.RoutingKey,
+            RoutingKeys.KindOf(message.RoutingKey),
+            body.Length,
+            JsonSerializer.Deserialize<JsonElement>(body)));
     }
 
     // POST /api/v1/units/{appID}/{task}/{roi}/trigger[?rule=]: phát một lần ngay (FR-SIM-4)
