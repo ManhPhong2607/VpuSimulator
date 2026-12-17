@@ -7,6 +7,7 @@ import { timeAgoEn } from "@/lib/format";
 import { card, ctd, cth } from "./styles";
 import { useClearCorrelation, useCorrelation, useDeleteCorrelation } from "./hooks";
 import { cn } from "@/lib/utils";
+import { Pagination, usePagination } from "@/components/common/pagination";
 
 const group = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
@@ -15,6 +16,7 @@ export function CorrelationCard() {
   const del = useDeleteCorrelation();
   const clear = useClearCorrelation();
   const [confirm, setConfirm] = useState(false);
+  const pg = usePagination(data?.items ?? [], 10);
 
   function closeConfirm() {
     clear.reset();
@@ -62,7 +64,7 @@ export function CorrelationCard() {
               </tr>
             </thead>
             <tbody className="font-mono">
-              {data.items.map((it) => (
+              {pg.pageItems.map((it) => (
                 <tr key={it.id}>
                   <td className={ctd}>{it.identity}</td>
                   <td className={ctd}>{it.eventKey.slice(0, 8)}…</td>
@@ -90,6 +92,8 @@ export function CorrelationCard() {
               )}
             </tbody>
           </table>
+          <Pagination p={pg} unit="entry" className="px-0" />
+          
           {data.total > data.items.length && (
             <p className="text-[11.5px] text-[#8b8f9a]">
               Hiện {data.items.length} / {group(data.total)} entry mới nhất.

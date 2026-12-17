@@ -6,6 +6,7 @@ import type { RuleStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { card, ctd, cth } from "./styles";
 import { useRules } from "./hooks";
+import { Pagination, usePagination } from "@/components/common/pagination";
 
 const STATUS: Record<RuleStatus, { tone: "ok" | "warn" | "muted"; label: string }> = {
   registered: { tone: "ok", label: "registered" },
@@ -15,6 +16,7 @@ const STATUS: Record<RuleStatus, { tone: "ok" | "warn" | "muted"; label: string 
 
 export function RulesCatalogCard() {
   const { data, isLoading, isError, refetch } = useRules();
+  const pg = usePagination(data ?? [], 10);
 
   return (
     <div className={cn(card, "col-span-2 gap-2.5")}>
@@ -44,8 +46,8 @@ export function RulesCatalogCard() {
             </tr>
           </thead>
           <tbody className="font-mono">
-             {data.map((r) => (
-              <tr key={r.name}>
+             {pg.pageItems.map((r) => (
+              <tr key={`${r.name}|${r.aiFlowCodes.join(",")}`}>
                 <td className={ctd}>{r.name}</td>
                 <td className={ctd}>{r.aiFlowCodes.join(", ") || "—"}</td>
                 <td className={ctd}>{r.group ?? "—"}</td>
@@ -57,6 +59,7 @@ export function RulesCatalogCard() {
           </tbody>
         </table>
       )}
+      <Pagination p={pg} unit="rule" className="px-0" />
     </div>
   );
 }

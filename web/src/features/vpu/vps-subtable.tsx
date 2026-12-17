@@ -13,6 +13,7 @@ import { shortUuid } from "@/lib/format";
 import { vpsHref } from "@/lib/routes";
 import type { Vps, Vpu } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { Pagination, usePagination } from "@/components/common/pagination";
 
 export function VpsSubtable({ vpu }: { vpu: Vpu }) {
   const { data, isLoading, isError } = useVpsList(vpu.appId);
@@ -25,6 +26,7 @@ export function VpsSubtable({ vpu }: { vpu: Vpu }) {
   const list = all.filter((v) =>
     v.name.toLowerCase().includes(q.trim().toLowerCase()),
   );
+  const pg = usePagination(list, 6, { resetKey: q });
 
   return (
     <div className="border-l-[3px] border-primary bg-[#f7f8ff]">
@@ -70,7 +72,7 @@ export function VpsSubtable({ vpu }: { vpu: Vpu }) {
               </tr>
             </thead>
             <tbody>
-              {list.map((v) => (
+              {pg.pageItems.map((v) => (
                 <tr key={v.taskId} className={cn(!v.enabled && "text-[#9aa0ad]")}>
                   <td className={td}>
                     <Switch
@@ -109,6 +111,7 @@ export function VpsSubtable({ vpu }: { vpu: Vpu }) {
           <p className="py-3 text-muted-foreground">Không có VPS nào khớp “{q}”.</p>
         )}
       </div>
+      <Pagination p={pg} unit="VPS" className="px-4" />
 
       {target && (
         <ConfirmDialog

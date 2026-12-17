@@ -39,6 +39,8 @@ interface RawVpu {
   hbEnabled: boolean;
   hbIntervalSec: number;
   hbLastAt: string | null;
+  connected?: boolean; // mặc định true
+  hbFailures?: number;
 }
 interface RawVps {
   id: string;
@@ -76,6 +78,7 @@ let vpus: RawVpu[] = [
   { id: "vpu-junction-b", appId: "vpu-junction-b", displayName: "Junction-B", enabled: true, profile: "load-ramp", hbEnabled: false, hbIntervalSec: 30, hbLastAt: ago(180) },
   { id: "vpu-park-c", appId: "vpu-park-c", displayName: "Park-C", enabled: false, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(2) },
   { id: "vpu-depot-d", appId: "vpu-depot-d", displayName: "Depot-D", enabled: true, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(1) },
+  { id: "vpu-yard-e", appId: "vpu-yard-e", displayName: "Yard-E", enabled: true, profile: "normal", hbEnabled: true, hbIntervalSec: 30, hbLastAt: ago(95), connected: false, hbFailures: 3 },
 ];
 
 const mkVps = (
@@ -486,6 +489,7 @@ function toVpu(p: RawVpu): Vpu {
   const vs = vpsList.filter((v) => v.vpuId === p.id).map(toVps);
   let status: VpuStatus = "online";
   if (!p.enabled) status = "disabled";
+  else if (p.connected === false) status = "disconnected";
   else if (vs.length === 0) status = "waiting_vms";
   else if (!p.hbEnabled) status = "heartbeat_off";
 
@@ -502,6 +506,7 @@ function toVpu(p: RawVpu): Vpu {
       enabled: p.hbEnabled,
       intervalSec: p.hbIntervalSec,
       lastAt: p.hbEnabled ? ago(1 + Math.floor(Math.random() * 5)) : p.hbLastAt,
+      failures: p.hbFailures,
     },
   };
 }

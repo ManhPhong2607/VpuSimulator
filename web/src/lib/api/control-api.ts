@@ -48,8 +48,8 @@ export interface ControlApi {
   
   getUnitDetail(unitId: string): Promise<UnitDetail>;
   updateRuleConf(unitId: string, conf: RuleConf): Promise<void>;
-  /** null = chưa có payload (verbose tắt hoặc bài toán chưa phát). */
-  getLastResponse(unitId: string): Promise<LastResponse | null>;
+  /** Bản tin phát thành công gần nhất của unit. null = chưa phát lần nào (hoặc unit không còn). */
+   getLastResponse(unitId: string): Promise<LastResponse | null>;
 
   // hệ thống
   getHealth(): Promise<SimulatorHealth>;

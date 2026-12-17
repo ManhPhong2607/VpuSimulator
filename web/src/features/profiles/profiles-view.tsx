@@ -27,7 +27,7 @@ export function ProfilesView() {
         </span>
       </div>
 
-      <div className="overflow-hidden rounded-[10px] border bg-card">
+      <div className="shrink-0 overflow-hidden rounded-[10px] border bg-card">
         <div className="flex items-center justify-between border-b px-4 py-3 font-semibold">
           <span>
             Định nghĩa profile{" "}

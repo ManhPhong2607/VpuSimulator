@@ -19,13 +19,17 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 export function MessageDetail({ entry }: { entry: LogEntry | null }) {
   const [copied, setCopied] = useState(false);
   const m = entry?.message;
-  const text =
-    m && m.payload != null
-      ? typeof m.payload === "string"
-        ? m.payload
-        : JSON.stringify(m.payload, null, 2)
-      : "";
-
+    const text = (() => {
+    if (!m || m.payload == null) return "";
+    if (typeof m.payload !== "string") return JSON.stringify(m.payload, null, 2);
+    if (m.truncated) return m.payload; // JSON bị cắt dở, không parse được
+    try {
+      return JSON.stringify(JSON.parse(m.payload), null, 2);
+    } catch {
+      return m.payload;
+    }
+  })();
+  
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);

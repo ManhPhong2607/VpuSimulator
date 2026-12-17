@@ -36,8 +36,9 @@ export function ProfileTable({ profiles }: { profiles: ProfileDef[] }) {
 
   return (
     <>
+    <div className="max-h-[440px] overflow-auto">
       <table className="w-full border-collapse">
-        <thead>
+        <thead className="sticky top-0 z-10">
           <tr>{COLS.map((h, i) => <th key={i} className={th}>{h}</th>)}</tr>
         </thead>
         <tbody className="font-mono">
@@ -51,6 +52,7 @@ export function ProfileTable({ profiles }: { profiles: ProfileDef[] }) {
           ))}
         </tbody>
       </table>
+    </div>
 
       {ask && (
         <ConfirmDialog

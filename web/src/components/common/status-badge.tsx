@@ -13,12 +13,15 @@ const TONE: Record<Tone, string> = {
 export function Pill({
   tone,
   children,
+  title,
 }: {
   tone: Tone;
   children: React.ReactNode;
+  title?: string;
 }) {
   return (
     <span
+    title={title}
       className={cn(
         "inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px]",
         TONE[tone],
@@ -45,11 +48,12 @@ const VPU_STATUS: Record<VpuStatus, { tone: Tone; label: string }> = {
   heartbeat_off: { tone: "warn", label: "heartbeat tắt" },
   waiting_vms: { tone: "warn", label: "chờ VMS" },
   disabled: { tone: "muted", label: "Off · vô hiệu hóa" },
+  disconnected: { tone: "err", label: "mất kết nối" },
 };
 
-export function VpuStatusBadge({ status }: { status: VpuStatus }) {
+export function VpuStatusBadge({ status, hint }: { status: VpuStatus; hint?: string }) {
   const s = VPU_STATUS[status];
-  return <Pill tone={s.tone}>{s.label}</Pill>;
+  return <Pill tone={s.tone} title={hint}>{s.label}</Pill>;
 }
 
 export function VpsStatusBadge({ vps }: { vps: Vps }) {

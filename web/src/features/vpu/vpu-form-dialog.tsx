@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import type { Vpu } from "@/lib/api";
 import { useCreateVpu, useProfileNames, useUpdateVpu } from "./hooks";
+import { USE_HTTP_API } from "@/lib/polling";
 
 const labelCls = "mb-1.5 block text-xs text-muted-foreground";
 
@@ -98,14 +99,17 @@ function VpuForm({ vpu, onClose }: { vpu?: Vpu; onClose: () => void }) {
       <DialogHeader>
         <DialogTitle>{isEdit ? "Edit VPU" : "Add VPU"}</DialogTitle>
         <DialogDescription className="sr-only">
-          Thông tin VPU: tên, app_id, profile, heartbeat.
+          Thông tin VPU: app_id, profile (chỉ khi tạo), heartbeat.
         </DialogDescription>
       </DialogHeader>
 
-      <div>
-        <label htmlFor="v-name" className={labelCls}>Tên hiển thị (tuỳ chọn)</label>
-        <Input id="v-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-      </div>
+      {/* BE không lưu display_name (tạo và PATCH đều bỏ qua), nên chỉ hiện khi chạy dữ liệu giả. */}
+      {!USE_HTTP_API && (
+        <div>
+          <label htmlFor="v-name" className={labelCls}>Tên hiển thị (tuỳ chọn)</label>
+          <Input id="v-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        </div>
+      )}
 
       <div>
         <label htmlFor="v-appid" className={labelCls}>
@@ -121,26 +125,23 @@ function VpuForm({ vpu, onClose }: { vpu?: Vpu; onClose: () => void }) {
         />
       </div>
 
+       {/* Profile chỉ chọn lúc tạo. BE từ chối đổi qua PATCH (W-10); đổi về sau dùng màn Profiles. */}
+    {!isEdit && (
       <div>
         <label htmlFor="v-profile" className={labelCls}>Profile</label>
-        <select
-          id="v-profile"
-          disabled={isEdit}
-          value={profile}
-          onChange={(e) => setProfile(e.target.value)}
-          className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-        >
-          <option value="">Mặc định hệ thống (normal)</option>
-          {profiles.map((p) => (
-            <option key={p} value={p}>{p}</option>
-          ))}
-        </select>
-         {isEdit && (
-          <p className="mt-1 text-[11.5px] text-[#8b8f9a]">
-            Đổi profile ở màn Profiles
-          </p>
-        )}
+         <select
+            id="v-profile"
+            value={profile}
+            onChange={(e) => setProfile(e.target.value)}
+            className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+         >
+            <option value="">Mặc định hệ thống (normal)</option>
+            {profiles.map((p) => (
+              <option key={p} value={p}>{p}</option>
+           ))}
+          </select>
       </div>
+   )}
 
       <div className="flex items-center gap-2.5">
         <input

@@ -11,11 +11,13 @@ import { cn } from "@/lib/utils";
 import { useSetUnitEnabled } from "./hooks";
 import { RuleEditDialog } from "./rule-edit-dialog";
 import { RuleResponseDialog } from "./rule-response-dialog";
+import { Pagination, usePagination } from "@/components/common/pagination";
 
 type Dlg = { kind: "edit"; unitId: string } | { kind: "response"; unit: Unit };
 
 export function UnitTable({  appId, taskId, units  }: { appId: string; taskId: string; units: Unit[] }) {
   const toggle = useSetUnitEnabled(appId, taskId);
+  const pg = usePagination(units, 10);
   const [dlg, setDlg] = useState<Dlg | null>(null);
 
   return (
@@ -45,7 +47,7 @@ export function UnitTable({  appId, taskId, units  }: { appId: string; taskId: s
           </tr>
         </thead>
         <tbody>
-          {units.map((u) => {
+          {pg.pageItems.map((u) => {
             const parentOff = u.offReason === "vpu_off" || u.offReason === "vps_off";
             const canAct = !u.offReason;
             return (
@@ -81,6 +83,7 @@ export function UnitTable({  appId, taskId, units  }: { appId: string; taskId: s
           })}
         </tbody>
       </table>
+      <Pagination p={pg} unit="bài toán" />
 
       {dlg?.kind === "edit" && (
         <RuleEditDialog unitId={dlg.unitId} onClose={() => setDlg(null)} />

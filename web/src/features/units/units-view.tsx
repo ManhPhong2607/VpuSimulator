@@ -15,6 +15,7 @@ import {
   useStopAllTasks,
 } from "./hooks";
 import { UnitDetailPanel } from "./unit-detail-panel";
+import { Pagination, usePagination } from "@/components/common/pagination";
 
 const selectCls =
   "h-9 rounded-md border border-input bg-background px-2.5 text-sm";
@@ -48,6 +49,8 @@ export function UnitsView() {
       (!vpsId || `${u.appId}/${u.taskId}` === vpsId) &&
       (!result || u.lastResult === result),
   );
+
+  const pg = usePagination(list, 12, { resetKey: `${vpuId}|${vpsId}|${result}` });
   const selected = all.find((u) => u.id === selectedId) ?? null;
 
   return (
@@ -139,7 +142,7 @@ export function UnitsView() {
                 <tr>{HEADERS.map((h, i) => <th key={i} className={cn(th, "font-sans")}>{h}</th>)}</tr>
               </thead>
               <tbody>
-                {list.map((u) => (
+                {pg.pageItems.map((u) => (
                   <UnitRow
                     key={u.id}
                     unit={u}
@@ -159,6 +162,7 @@ export function UnitsView() {
               </tbody>
             </table>
           )}
+          <Pagination p={pg} unit="unit" />
 
           <p className="px-4 py-2.5 text-[11.5px] leading-relaxed text-[#8b8f9a]">
             Hiện {list.length} / {all.length} unit, lọc để thu hẹp. Công tắc On

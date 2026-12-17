@@ -54,7 +54,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       // Broker và Object storage cùng trỏ về /config nhưng không tự sáng
       { key: "broker", href: "/config", label: "Message broker", icon: Server, match: [] },
-      { key: "storage", href: "/config", label: "Object storage", icon: Database, match: [] },
+    //  { key: "storage", href: "/config", label: "Object storage", icon: Database, match: [] },
       { key: "config", href: "/config", label: "Configuration", icon: Settings, match: ["/config"] },
     ],
   },

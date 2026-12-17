@@ -1,6 +1,6 @@
 export type OffReason = "manual" | "vms" | "vpu_off" | "vps_off";
 
-export type VpuStatus = "online" | "heartbeat_off" | "waiting_vms" | "disabled";
+export type VpuStatus = "online" | "heartbeat_off" | "waiting_vms" | "disabled" | "disconnected";
 export type VpsStatus = "running" | "off";
 export type UnitResult =
   | "emitted"
@@ -14,6 +14,7 @@ export interface Heartbeat {
   enabled: boolean;
   intervalSec: number;
   lastAt: string | null; // ISO
+  failures?: number; // số lần heartbeat lỗi liên tiếp (BE: heartbeat_failures)
 }
 
 export interface Vpu {

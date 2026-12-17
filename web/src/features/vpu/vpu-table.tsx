@@ -12,12 +12,14 @@ import type { Vpu } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useRemoveVpu, useSetHeartbeat, useSetVpuEnabled } from "./hooks";
 import { VpsSubtable } from "./vps-subtable";
+import { Pagination, usePagination } from "@/components/common/pagination";
 
 const HEADERS = [
   "", "On", "VPU", "Trạng thái", "Profile", "VPS", "Bài toán",
   "eps/s", "Heartbeat", "Heartbeat gần nhất", "",
 ];
 
+const VPU_PAGE_SIZE = 10;
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
 export function VpuTable({
@@ -42,6 +44,10 @@ export function VpuTable({
   const [target, setTarget] = useState<Vpu | null>(null);
 
   const err = setEnabled.error ?? setHb.error;
+  
+  const pg = usePagination(vpus, VPU_PAGE_SIZE, {
+   initialIndex: vpus.findIndex((v) => v.appId === openId),
+  });
 
   function toggleVpu(v: Vpu, enabled: boolean) {
     setEnabled.mutate({ appId: v.appId, enabled });
@@ -63,7 +69,7 @@ export function VpuTable({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-[10px] border bg-card">
+      <div className="shrink-0 overflow-hidden rounded-[10px] border bg-card">
         <div className="flex items-center justify-between border-b px-4 py-3 font-semibold">
           <span>
             VPU{" "}
@@ -83,7 +89,7 @@ export function VpuTable({
             </tr>
           </thead>
           <tbody>
-            {vpus.map((v) => {
+            {pg.pageItems.map((v) => {
               const open = v.enabled && v.appId === openId;
               const name = v.displayName || v.appId;
               return (
@@ -123,7 +129,16 @@ export function VpuTable({
                         {v.appId}{!v.enabled && " · bấm On để dùng"}
                       </div>
                     </td>
-                    <td className={td}><VpuStatusBadge status={v.status} /></td>
+                    <td className={td}>
+                      <VpuStatusBadge
+                        status={v.status}
+                        hint={
+                          v.status === "disconnected"
+                            ? `Mất kết nối broker${v.heartbeat.failures ? `, ${v.heartbeat.failures} lần heartbeat lỗi` : ""}`
+                            : undefined
+                        }
+                      />
+                    </td>
                     <td className={td}>{v.profile}</td>
                     <td className={td}>{v.vpsCount}</td>
                     <td className={td}>{v.unitCount}</td>
@@ -165,6 +180,7 @@ export function VpuTable({
             })}
           </tbody>
         </table>
+        <Pagination p={pg} unit="VPU" />
       </div>
 
       <p className="text-[11.5px] leading-relaxed text-[#8b8f9a]">

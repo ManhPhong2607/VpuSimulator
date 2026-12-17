@@ -7,14 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRuntimeSettings } from "@/features/system/hooks";
 import { useLiveLog } from "./hooks";
-import { FILTER_OUTCOME, LOG_BUFFER, matches } from "./log-model";
+import { FILTER_OUTCOME, LOG_BUFFER, LOG_PAGE_SIZE, matches } from "./log-model";
 import { LogTerminal } from "./log-terminal";
 import { MessageDetail } from "./message-detail";
+import { Pagination, usePagination } from "@/components/common/pagination";
 
 export function LiveLogView() {
   const log = useLiveLog();
   const settings = useRuntimeSettings();
-
+  
   const [q, setQ] = useState("");
   const [outcome, setOutcome] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -24,6 +25,8 @@ export function LiveLogView() {
     () => (log.data ?? []).filter((e) => matches(e, q, outcome)),
     [log.data, q, outcome],
   );
+  
+  const pg = usePagination(entries, LOG_PAGE_SIZE, { resetKey: `${q}|${outcome}` });
 
   // Chọn sẵn dòng đầu tiên MỘT lần khi có dữ liệu (giống thiết kế). Sau đó giữ nguyên,
   // không nhảy theo dòng mới để người dùng đọc JSON không bị đổi giữa chừng.
@@ -78,13 +81,14 @@ export function LiveLogView() {
 
       <div className="flex min-h-0 flex-1 gap-4">
         <LogTerminal
-          entries={entries}
+          entries={pg.pageItems}
           selectedId={selectedId}
           onSelect={setPicked}
           loading={log.isLoading}
           error={log.isError}
           onRetry={() => log.refetch()}
           filtering={!!q.trim() || !!outcome}
+          pager={<Pagination p={pg} unit="dòng" dark />}
         />
         <MessageDetail entry={selected} />
       </div>

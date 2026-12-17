@@ -2,6 +2,8 @@ import type {LogEntry, LogOutcome} from "@/lib/api";
 import { shortId} from "@/lib/format";
 
 // TODO(API-A): hai hằng này nên lấy từ cấu hình của BE (bộ đệm 2000 dòng, max_body_log 4096).
+/** Số dòng log hiện mỗi trang (bộ đệm BE giữ tới LOG_BUFFER dòng). */
+export const LOG_PAGE_SIZE = 50;
 export const LOG_BUFFER = 2000;
 export const MAX_BODY_LOG = 4096;
 

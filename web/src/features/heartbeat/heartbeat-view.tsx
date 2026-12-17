@@ -9,6 +9,7 @@ import { useSetHeartbeat, useVpus } from "@/features/vpu/hooks";
 import { timeAgo } from "@/lib/format";
 import { useBulkHeartbeat, useSetHeartbeatInterval, type BulkAction } from "./hooks";
 import { DEFAULT_INTERVAL_SEC, parseInterval } from "./heartbeat-model";
+import { Pagination, usePagination } from "@/components/common/pagination";
 
 type Msg = { tone: "ok" | "err"; text: string };
 
@@ -24,6 +25,7 @@ export function HeartbeatView() {
   const [msg, setMsg] = useState<Msg>();
 
   const vpus = data ?? [];
+  const pg = usePagination(vpus, 12);
   // chỉ tính các VPU còn tồn tại (có thể đã bị gỡ sau khi chọn)
   const selectedIds = vpus.filter((v) => selected.has(v.appId)).map((v) => v.appId);
   const nameOf = (id: string) => {
@@ -110,7 +112,7 @@ export function HeartbeatView() {
               </tr>
             </thead>
             <tbody className="font-mono">
-              {vpus.map((v) => {
+              {pg.pageItems.map((v) => {
                 const name = v.displayName || v.appId;
                 return (
                   <tr key={v.appId}>
@@ -159,6 +161,7 @@ export function HeartbeatView() {
             </tbody>
           </table>
         )}
+        <Pagination p={pg} unit="VPU" />
 
         <div className="mt-auto flex flex-wrap items-center gap-2.5 border-t bg-[#fafbfc] px-4 py-3.5">
           <span className="text-muted-foreground">Đã chọn {selectedIds.length} VPU</span>

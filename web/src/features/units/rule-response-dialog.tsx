@@ -62,8 +62,7 @@ export function RuleResponseDialog({
         {isError && <p className="text-danger">Không tải được Response.</p>}
         {data === null && (
           <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-            Chưa có payload. Cần bật verbose (xem Config) và chờ bài toán phát
-            bản tin.
+            Bài toán này chưa phát bản tin nào.
           </p>
         )}
 
@@ -78,8 +77,7 @@ export function RuleResponseDialog({
               {json}
             </pre>
             <p className="text-[11.5px] leading-normal text-[#8b8f9a]">
-              Bản tin gần nhất của bài toán này. Cần bật verbose để có payload
-              (xem Config). Ý nghĩa nút Response đang chờ xác nhận.
+             Bản tin phát thành công gần nhất của bài toán này. Ý nghĩa nút Response đang chờ xác nhận.
             </p>
           </>
         )}

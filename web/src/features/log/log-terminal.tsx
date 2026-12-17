@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { formatClock } from "@/lib/format";
+import { formatHm } from "@/lib/format";
 import type { LogEntry } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { OUTCOME_COLOR, describe } from "./log-model";
@@ -12,6 +12,7 @@ export function LogTerminal({
   error,
   onRetry,
   filtering,
+  pager,
 }: {
   entries: LogEntry[];
   selectedId: string | null;
@@ -20,13 +21,14 @@ export function LogTerminal({
   error: boolean;
   onRetry: () => void;
   filtering: boolean;
+  pager: React.ReactNode;
 }) {
   const muted = "text-[#8b8f9a]";
 
   return (
-    <div className="flex-[1.35] overflow-auto rounded-[10px] bg-[#0f1117] px-[18px] py-3.5 font-mono">
-      <div
-        role="log"
+    <div className="flex min-h-0 flex-[1.35] flex-col overflow-hidden rounded-[10px] bg-[#0f1117]">
+       <div className="flex-1 overflow-auto px-[18px] py-3.5 font-mono">
+        <div role="log"
         aria-live="off"
         aria-label="Live log"
         className="text-[12.5px] leading-[2.1] text-[#c7c9d1]"
@@ -59,7 +61,7 @@ export function LogTerminal({
                 selected && "bg-[#1c2540]",
               )}
             >
-              <span className="text-[#5b8def]">{formatClock(e.at)}</span>{" "}
+              <span className="text-[#5b8def]">{formatHm(e.at)}</span>{" "}
               <span className={cn("inline-block w-[13ch]", OUTCOME_COLOR[e.outcome])}>
                 {e.outcome}
               </span>
@@ -68,6 +70,8 @@ export function LogTerminal({
           );
         })}
       </div>
+      </div>
+      {pager}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import {
   type Vpu,
 } from "@/lib/api";
 import { useOptimisticList } from "@/lib/optimistic";
-import { POLL } from "@/lib/polling";
+import { POLL , USE_HTTP_API} from "@/lib/polling";
 
 export const vpuKeys = { all: ["vpus"] as const };
 
@@ -16,7 +16,10 @@ export function useVpus() {
   return useQuery({
     queryKey: vpuKeys.all,
     queryFn: () => api.listVpus(),
-    refetchInterval: POLL.vpus,
+    refetchInterval: (query) =>
+      USE_HTTP_API && query.state.data?.some((v) => v.status === "disconnected")
+        ? 10_000
+        : POLL.vpus,
   });
 }
 

@@ -5,6 +5,7 @@ import { makeUnitId, parseUnitId } from "./unit-id";
 import type {
   ApplyResult,
   CorrelationStore,
+  LastResponse,
   LoadedScenario,
   LogEntry,
   LogOutcome,
@@ -47,6 +48,16 @@ type IdentityDto = {
   heartbeat: { enabled: boolean; interval: string; intervalSeconds: number; lastAt: string | null };
   enabled: boolean;
   status: VpuStatus;
+  heartbeatFailures: number
+};
+
+/** GET /units/{appId}/{task}/{roi}/last-message (200). payload là envelope nguyên trạng, không bị cắt. */
+type LastMessageDto = {
+  emittedAt: string;
+  routingKey: string;
+  kind: string;
+  sizeBytes: number;
+  payload: unknown;
 };
 
 type TaskDto = {
@@ -122,7 +133,7 @@ const mapVpu = (i: IdentityDto): Vpu => ({
   // BE không lưu tên hiển thị (contract 10.2 mục 5): tạm dùng app_id
   displayName: i.appId,
   enabled: i.enabled,
-  status: i.status,
+  status: i.enabled && !i.connected ? "disconnected" : i.status,
   profile: i.profile,
   vpsCount: i.tasks,
   unitCount: i.units,
@@ -131,6 +142,7 @@ const mapVpu = (i: IdentityDto): Vpu => ({
     enabled: i.heartbeat.enabled,
     intervalSec: i.heartbeat.intervalSeconds,
     lastAt: i.heartbeat.lastAt,
+    failures: i.heartbeatFailures,
   },
 });
 
@@ -408,9 +420,25 @@ export const httpApi: ControlApi = {
     };
   },
 
-  async getLastResponse() {
-    // TODO(API-A): BE chưa có endpoint bản tin gần nhất của unit (contract 10.2 mục 4)
-    return null;
+  async getLastResponse(unitId): Promise<LastResponse | null> {
+    const { path, query } = unitRef(unitId);
+    try {
+      // 200: có bản tin · 204: unit có nhưng chưa phát lần nào (http-client trả undefined)
+      // 404: unit không còn · 409: trùng rule (đã gửi ?rule nên hiếm gặp, để lỗi nổi lên)
+      const dto = await http.get<LastMessageDto | undefined>(`${path}/last-message`, query);
+      if (!dto) return null;
+      return {
+        emittedAt: dto.emittedAt,
+        routingKey: dto.routingKey,
+        kind: dto.kind,
+        sizeBytes: dto.sizeBytes,
+        payload: dto.payload,
+        assumed: true, // ý nghĩa nút Response vẫn chờ mentor xác nhận
+      };
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
   },
 
   async forceEmit(unitId) {

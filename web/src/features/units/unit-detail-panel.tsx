@@ -64,7 +64,7 @@ function OutputTab({ unit }: { unit: Unit }) {
   return (
     <>
       <p className="text-[11px] leading-normal text-[#8b8f9a]">
-        Output lấy từ log buffer lọc theo unit, chỉ có khi verbose bật.{" "}
+        Bản tin phát thành công gần nhất của unit này, không phụ thuộc verbose.{" "}
         <Link href="/log" className="text-primary">Mở Live log</Link>
       </p>
 
@@ -86,11 +86,20 @@ function OutputTab({ unit }: { unit: Unit }) {
       )}
 
       {resp.data ? (
-        <pre className={pre}>{JSON.stringify(resp.data.payload, null, 2)}</pre>
+        <>
+          <div className="font-mono text-[11px] text-[#8b8f9a]">
+            bản tin phát lúc {formatClock(resp.data.emittedAt)} · {resp.data.sizeBytes} B
+          </div>
+          <pre className={pre}>{JSON.stringify(resp.data.payload, null, 2)}</pre>
+        </>
+      ) : resp.isError ? (
+        <p role="alert" className="text-[11.5px] text-danger">
+         Không tải được bản tin gần nhất.
+        </p>
       ) : (
         !resp.isLoading && (
           <p className="text-[11.5px] text-[#8b8f9a]">
-            Chưa có payload (verbose tắt hoặc bài toán chưa phát).
+            Unit chưa phát bản tin nào.
           </p>
         )
       )}
