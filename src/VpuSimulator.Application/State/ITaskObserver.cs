@@ -2,7 +2,8 @@ using VpuSimulator.Application.Commands;
 
 namespace VpuSimulator.Application.State;
 
-//Được kho task gọi SAU mỗi thay đổi, ngoài khoá của kho. Không được ném exception ra ngoài
+// Được kho task gọi SAU mỗi thay đổi, TRONG khoá của kho (để thứ tự thông báo khớp thứ tự thay đổi).
+// Vì vậy phải nhanh và KHÔNG được gọi ngược vào ITaskStore (tránh deadlock). Không được ném exception ra ngoài.
 public interface ITaskObserver
 {
     //add-task, cntrl-task, update-task: task đã được thêm hoặc sửa

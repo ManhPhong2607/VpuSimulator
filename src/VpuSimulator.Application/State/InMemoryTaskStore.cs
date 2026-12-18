@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using VpuSimulator.Application.Commands;
+using VpuSimulator.Application.Options;
 
 namespace VpuSimulator.Application.State;
 
@@ -9,16 +10,30 @@ public sealed class InMemoryTaskStore : ITaskStore
     private readonly object _gate = new();
     private readonly Dictionary<string, Dictionary<string, ParsedTask>> _byApp = new(StringComparer.Ordinal);
     private readonly ITaskObserver? _observer;
+    private readonly LimitsSettings _limits;
 
-    public InMemoryTaskStore(ITaskObserver? observer = null)
+    public InMemoryTaskStore(ITaskObserver? observer = null, LimitsSettings? limits = null)
     {
         _observer = observer;
+        _limits = limits ?? LimitsSettings.Unlimited;
     }
-    
+
+    // Tính cả rule bị bỏ: để body khổng lồ toàn rule lạ cũng bị chặn
+    private static int RuleTotal(ParsedTask task) => task.Rules.Count + task.SkippedRules.Count;
+
+    private static TaskApplyResult Rejected(ParsedTask task, TaskRejection why) =>
+        new(false, task, []) { Rejection = why };
+
     public TaskApplyResult Upsert(string appId, ParsedTask task)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);
         ArgumentNullException.ThrowIfNull(task);
+
+        // Kiểm không cần khoá: chỉ đọc chính task đang được đưa vào
+        if (RuleTotal(task) > _limits.MaxRulesPerTask)
+        {
+            return Rejected(task, TaskRejection.TooManyRules);
+        }
 
         TaskApplyResult result;
         lock (_gate)
@@ -30,18 +45,23 @@ public sealed class InMemoryTaskStore : ITaskStore
             }
 
             tasks.TryGetValue(task.TaskId, out var previous);
+
+            // Chỉ task MỚI mới tính vào trần; ghi đè task đang chạy thì luôn được.
+            if (previous is null && tasks.Count >= _limits.MaxTasksPerIdentity)
+            {
+                return Rejected(task, TaskRejection.TooManyTasks);
+            }
+
             tasks[task.TaskId] = task;
             result = new TaskApplyResult(previous is null, task, Diff(previous, task));
+            _observer?.TaskApplied(appId, result);
         }
 
-        _observer?.TaskApplied(appId, result);
         return result;
     }
 
     public TaskApplyResult? Update(string appId, string taskId, Func<ParsedTask, ParsedTask> transform)
     {
-        ArgumentNullException.ThrowIfNull(transform);
-
         ArgumentNullException.ThrowIfNull(transform);
 
         TaskApplyResult result;
@@ -53,11 +73,18 @@ public sealed class InMemoryTaskStore : ITaskStore
             }
 
             var next = transform(previous);
+
+            // update-task/cntrl-task có thể thay cả rule_conf nên số rule có thể tăng; từ chối thì giữ nguyên task cũ
+            if (!ReferenceEquals(next, previous) && RuleTotal(next) > _limits.MaxRulesPerTask)
+            {
+                return Rejected(previous, TaskRejection.TooManyRules);
+            }
+
             tasks[taskId] = next;
             result = new TaskApplyResult(false, next, Diff(previous, next));
+            _observer?.TaskApplied(appId, result);
         }
 
-        _observer?.TaskApplied(appId, result);
         return result;
     }
 
@@ -85,11 +112,11 @@ public sealed class InMemoryTaskStore : ITaskStore
             {
                 _byApp.Remove(appId);
             }
-        }
 
-        if (removed.Count > 0)
-        {
-            _observer?.TasksRemoved(appId, removed);
+            if (removed.Count > 0)
+            {
+                _observer?.TasksRemoved(appId, removed);
+            }
         }
 
         return removed;
@@ -106,11 +133,11 @@ public sealed class InMemoryTaskStore : ITaskStore
             }
 
             removed = tasks.Values.OrderBy(t => t.TaskId, StringComparer.Ordinal).ToList();
-        }
 
-        if (removed.Count > 0)
-        {
-            _observer?.TasksRemoved(appId, removed);
+            if (removed.Count > 0)
+            {
+                _observer?.TasksRemoved(appId, removed);
+            }
         }
 
         return removed;

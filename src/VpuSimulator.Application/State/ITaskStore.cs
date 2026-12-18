@@ -12,10 +12,23 @@ public enum RuleChangeKind
 
 public readonly record struct RuleChange(RuleKey Key, RuleChangeKind Kind);
 
+public enum TaskRejection
+{
+    None,
+    TooManyTasks,   // identity đã đủ Limits:MaxTasksPerIdentity
+    TooManyRules,   // task có nhiều hơn Limits:MaxRulesPerTask rule
+}
+
 /// <param name="Created">true nếu task chưa tồn tại trước đó (task mới khởi động).</param>
 /// <param name="Current">Task sau khi áp dụng.</param>
 /// <param name="RuleChanges">So với task trước đó. Task mới thì mọi rule đều là RuleChangeKind.Added. Scheduler dùng để đồng bộ emission unit.</param>
-public sealed record TaskApplyResult(bool Created, ParsedTask Current, IReadOnlyList<RuleChange> RuleChanges);
+public sealed record TaskApplyResult(bool Created, ParsedTask Current, IReadOnlyList<RuleChange> RuleChanges)
+{
+    /// <summary>Khác None nghĩa là kho KHÔNG áp dụng gì (Current là task bị từ chối hoặc task cũ), observer không được báo.</summary>
+    public TaskRejection Rejection { get; init; } = TaskRejection.None;
+
+    public bool IsRejected => Rejection != TaskRejection.None;
+}
 
 /// <summary>
 /// Kho task đang chạy của mọi identity. Chỉ nằm trong bộ nhớ: khởi động lại thì mất, VMS phải gửi lại add-task (W-3).

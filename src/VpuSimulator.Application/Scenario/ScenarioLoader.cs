@@ -1,4 +1,4 @@
-﻿using VpuSimulator.Application.Commands.Parsing;
+using VpuSimulator.Application.Commands.Parsing;
 using VpuSimulator.Application.Identity;
 using VpuSimulator.Application.State;
 
@@ -58,7 +58,15 @@ public sealed class ScenarioLoader
                 identities++;
                 foreach (var task in identity.Tasks)
                 {
-                    _tasks.Upsert(identity.Options.AppId, task);
+                    var applied = _tasks.Upsert(identity.Options.AppId, task);
+                    if (applied.IsRejected)
+                    {
+                        issues.Add(new ScenarioIssue(ScenarioSeverity.Error,
+                            $"Không thêm được task {task.TaskId} của {identity.Options.AppId}",
+                            $"Vượt giới hạn: {applied.Rejection} (xem Limits:MaxTasksPerIdentity, Limits:MaxRulesPerTask)."));
+                        continue;
+                    }
+
                     tasks++;
                     rules += task.Rules.Count;
                 }
