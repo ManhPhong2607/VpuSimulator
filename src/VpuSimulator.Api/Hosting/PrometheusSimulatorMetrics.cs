@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Prometheus;
 using VpuSimulator.Application.Interfaces.Metrics;
 using VpuSimulator.Application.Scheduling;
@@ -42,8 +43,38 @@ public sealed class PrometheusSimulatorMetrics : ISimulatorMetrics
     private readonly Counter _frameOutcomes = Metrics.CreateCounter(
         "frame_outcomes_total", "Kết quả lấy frame cho sự kiện, theo provider.", "provider", "outcome");
 
-    public void EventEmitted(UnitKey key, int? emittedGroup) =>
-        _eventsEmitted.WithLabels(key.AppId, key.TaskId, key.RuleName, GroupName(emittedGroup)).Inc();
+    private readonly Counter _uploadOutcomes = Metrics.CreateCounter(
+        "upload_outcomes_total", "Kết quả upload ảnh lên object storage.", "outcome");
+
+    // (app_id, task) → các cặp (rule, group) đã phát. Dùng để gỡ ĐÚNG các chuỗi của events_emitted_total khi task bị gỡ
+    private readonly ConcurrentDictionary<(string AppId, string TaskId), ConcurrentDictionary<(string Rule, string Group), byte>>
+        _emittedSeries = new();
+
+    public PrometheusSimulatorMetrics()
+    {
+        foreach (var outcome in new[] { UploadOutcomeLabel.Success, UploadOutcomeLabel.Failed, UploadOutcomeLabel.Dropped })
+            _uploadOutcomes.WithLabels(outcome);
+    }
+
+    public void EventEmitted(UnitKey key, int? emittedGroup)
+    {
+        var group = GroupName(emittedGroup);
+        _eventsEmitted.WithLabels(key.AppId, key.TaskId, key.RuleName, group).Inc();
+        _emittedSeries.GetOrAdd((key.AppId, key.TaskId), _ => new()).TryAdd((key.RuleName, group), 0);
+    }
+
+    public void TaskRemoved(string appId, string taskId)
+    {
+        if (!_emittedSeries.TryRemove((appId, taskId), out var series))
+        {
+            return;   // task chưa từng phát sự kiện: không có gì để dọn
+        }
+
+        foreach (var (rule, group) in series.Keys)
+        {
+            _eventsEmitted.RemoveLabelled(appId, taskId, rule, group);
+        }
+    }
 
     public void GenerationOutcome(UnitKey key, RuleOutcome outcome) =>
         _generationOutcomes.WithLabels(key.AppId, key.RuleName, OutcomeName(outcome)).Inc();
@@ -74,6 +105,9 @@ public sealed class PrometheusSimulatorMetrics : ISimulatorMetrics
 
     public void FrameAcquired(string provider, string outcome) =>
         _frameOutcomes.WithLabels(provider, outcome).Inc();
+
+    public void UploadOutcome(string outcome) =>
+        _uploadOutcomes.WithLabels(outcome).Inc();
 
     // Nhãn nhóm giống GET /rules (EmittedGroup trong RuleDefinition)
     private static string GroupName(int? group) => group switch

@@ -108,6 +108,8 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
         public UnitConfig Config { get; } = config;
     }
 
+    public const int DefaultMaxRememberedEpochs = 4096;
+
     private SimulationProfile _profile;
     private readonly TimeSpan _armDelay;
     private readonly TimeProvider _time;
@@ -119,7 +121,9 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
 
     private readonly object _gate = new();
     private readonly Dictionary<UnitKey, Entry> _units = new();
-    private readonly Dictionary<UnitKey, int> _nextEpoch = new(); // epoch cho unit tạo lại với cùng khoá
+    private readonly Dictionary<UnitKey, (int Epoch, long Seq)> _nextEpoch = new(); // epoch cho unit tạo lại với cùng khoá; Seq = thứ tự ghi
+    private long _epochSeq;
+    private readonly int _maxRememberedEpochs;
     private readonly Dictionary<UnitKey, bool> _manualAuto = new();
     private readonly HashSet<(string AppId, string TaskId)> _manualTaskOff = new();
     private readonly HashSet<string> _identityOff = new(StringComparer.Ordinal);
@@ -139,12 +143,14 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
         Func<UnitConfigView, double?>? fixedPeriodSeconds = null,
         ILoggerFactory? loggerFactory = null,
         SseEventBus? sse = null,
-        ISimulatorMetrics? metrics = null)
+        ISimulatorMetrics? metrics = null,
+        int maxRememberedEpochs = DefaultMaxRememberedEpochs)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(emitterFactory);
         ArgumentOutOfRangeException.ThrowIfLessThan(armDelay, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRememberedEpochs, 1);
         var errors = profile.Validate();
         if (errors.Count > 0)
         {
@@ -163,6 +169,7 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
         _logger.LogInformation("Simulation seed {Seed}, profile {Profile}, arm delay {ArmDelay}", seed, profile.Name,
             armDelay);
         _metrics = metrics ?? NullSimulatorMetrics.Instance;
+        _maxRememberedEpochs = maxRememberedEpochs;
     }
 
     public long Seed { get; }
@@ -225,6 +232,7 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
         foreach (var task in removed)
         {
             _sse?.Publish("task_removed", new { type = "task_removed", app_id = appId, task = task.TaskId });
+            _metrics.TaskRemoved(appId, task.TaskId);
         }
     }
 
@@ -606,7 +614,7 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
                 }
                 else
                 {
-                    var epoch = _nextEpoch.GetValueOrDefault(key);
+                    var epoch = _nextEpoch.TryGetValue(key, out var remembered) ? remembered.Epoch : 0;
                     var config = new UnitConfig(view);
                     var runner = new UnitRunner(
                         key, Seed, _identityProfiles.GetValueOrDefault(key.AppId, _profile), _armDelay, _time,
@@ -635,9 +643,20 @@ public sealed class UnitRegistry : IUnitRegistry, IAsyncDisposable
         var entry = _units[key];
         _units.Remove(key);
         _manualAuto.Remove(key);
-        _nextEpoch[key] = entry.Runner.Snapshot().Epoch + 1;
+        _nextEpoch[key] = (entry.Runner.Snapshot().Epoch + 1, ++_epochSeq);
+        TrimEpochMemory();
         _logger.LogInformation("Unit {Unit} bị gỡ", key);
         return entry.Runner;
+    }
+
+    // Gọi trong khoá. Vượt trần thì quên mục ghi CŨ NHẤT. Quét tuyến tính nhưng chỉ chạy khi vượt trần nên rẻ.
+    // Đánh đổi: task bị quên rồi add lại sẽ bắt đầu từ epoch 0 (phát lại dãy đầu)
+    private void TrimEpochMemory()
+    {
+        while (_nextEpoch.Count > _maxRememberedEpochs)
+        {
+            _nextEpoch.Remove(_nextEpoch.MinBy(kv => kv.Value.Seq).Key);
+        }
     }
 
     private List<UnitKey> KeysOf(string appId, string? taskId = null) =>
