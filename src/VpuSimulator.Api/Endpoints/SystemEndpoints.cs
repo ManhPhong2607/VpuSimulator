@@ -6,6 +6,7 @@ using VpuSimulator.Application.Identity;
 using VpuSimulator.Application.Logging;
 using VpuSimulator.Application.Options;
 using VpuSimulator.Application.Scheduling;
+using VpuSimulator.Application.Upload;
 using VpuSimulator.Infrastructure.Persistence;
 using VpuSimulator.Rules;
 
@@ -55,11 +56,14 @@ public static partial class ControlApiEndpoints
     private static IResult GetConfig(
         MessagingOptions messaging,
         SimulationSettings simulation,
+        SimulationTuning tuning,
         IUnitRegistry units,
         CorrelationOptions correlation,
         LoggingLevelSwitch levelSwitch,
         RuntimeLogSettings runtimeLog,
         LogBuffer logBuffer,
+        ObjectStoreSettings objectStore,
+        UploadSettings upload,
         IConfiguration configuration)
     {
         static string? MaskSecret(string? secret) =>
@@ -106,11 +110,40 @@ public static partial class ControlApiEndpoints
             {
                 seed = units.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ai_backend = "simulated",
+                fixed_values = new
+                {
+                    enabled = tuning.FixedValues.Enabled,
+                    object_label = tuning.FixedValues.ObjectLabel,
+                    plate_text = tuning.FixedValues.PlateText,
+                    ref_id = tuning.FixedValues.RefId,
+                },
+                emit_type_discriminators = tuning.EmitTypeDiscriminators,
+                illegal_stop_deactivate_chance = tuning.IllegalStopDeactivateChance,
+                traffic_signal_discard_chance = tuning.TrafficSignalDiscardChance,
             },
             correlation = new
             {
                 ttl = DurationFormat.Format(correlation.Ttl),
                 max_per_identity = correlation.MaxPerIdentity,
+            },
+            object_store = new
+            {
+                endpoint = objectStore.Endpoint,
+                bucket = objectStore.Bucket,
+                use_ssl = objectStore.UseSsl,
+                access_key = MaskSecret(objectStore.AccessKey),
+                secret_key = MaskSecret(objectStore.SecretKey),
+            },
+            upload = new
+            {
+                workers = upload.Workers,
+                queue_size = upload.QueueSize,
+                on_full = upload.OnFull.ToString().ToLowerInvariant(),
+                max_attempts = upload.MaxAttempts,
+                delay_min = DurationFormat.Format(upload.DelayMin),
+                delay_max = DurationFormat.Format(upload.DelayMax),
+                durable = upload.Durable,
+                state_path = upload.StatePath,
             },
             brokers,
         });
