@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using VpuSimulator.Application.Commands;
 using VpuSimulator.Application.Frames;
+using VpuSimulator.Application.Interfaces;
 using VpuSimulator.Application.Interfaces.Frames;
 using VpuSimulator.Application.Interfaces.Messaging;
 using VpuSimulator.Application.Interfaces.Metrics;
@@ -43,7 +44,8 @@ public static class UnitEmitter
         Action<UnitKey>? onEmitted = null,
         ISimulatorMetrics? metrics = null,
         IFrameProvider? frames = null,
-        string fallbackImageKey = "p2.jpg")   // IF-S3-4: ảnh fallback mặc định, DI truyền giá trị cấu hình
+        string fallbackImageKey = "p2.jpg",
+        IUploadQueue? uploads = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(brokerResolver);
@@ -145,6 +147,12 @@ public static class UnitEmitter
                 var broker = brokerResolver(unit.AppId);
                 if (broker is null || !broker.IsConnected)
                 {
+                    // FR-ID-10: sự kiện bị bỏ (không lưu đệm) và được đếm là publish failure.
+                    // Chỉ đếm khi identity còn tồn tại nhưng mất kết nối. broker == null nghĩa là identity đang bị gỡ:
+                    // đếm lúc đó sẽ tạo thêm dòng metric cho app_id không còn tồn tại.
+                    if (broker is not null)
+                        metrics.PublishFailed(unit.AppId, RoutingKeys.DataKind);
+
                     if (!brokerDownLogged)
                     {
                         logger?.LogWarning("Unit {Unit}: broker của identity '{AppId}' chưa sẵn sàng, tạm dừng phát",
@@ -197,9 +205,9 @@ public static class UnitEmitter
                 }
 
                 UnitLastMessage? lastMessage = null;
+                var handedOver = false;
                 try
                 {
-                    // Dựng wire envelope
                     var stamp = context.CoalesceTimestamps ? TimestampCoalescer.FloorToSecond(context.Now) : context.Now;
                     var envelope = EnvelopeMapper.Map(unit.AppId, unit.TaskId, stamp, build.Event, imageKey);
 
@@ -207,14 +215,22 @@ public static class UnitEmitter
                     await broker.PublishAsync(routingKey, envelope, cancellationToken).ConfigureAwait(false);
                     metrics.EventEmitted(key, def.EmittedGroup);
 
-                    // Chỉ tới được đây khi publish đã thành công. Ghi nhớ để lưu trong commit bên dưới.
                     lastMessage = new UnitLastMessage(context.Now, routingKey, envelope);
+
+                    // FR-OBJ-2/5: chỉ bàn giao ảnh cho hàng đợi upload SAU khi sự kiện đã publish thành công.
+                    // Đặt handedOver = true trước EnqueueAsync vì từ thời điểm này hàng đợi chịu trách nhiệm xoá file tạm
+                    // (kể cả khi bị drop, bị huỷ, hay upload xong/thất bại), tránh finally xoá mất ảnh đang chờ gửi.
+                    if (uploads is not null && imageKey is not null
+                        && frame is { Outcome: FrameOutcome.Success, FilePath: not null })
+                    {
+                        handedOver = true;
+                        await uploads.EnqueueAsync(new UploadJob(imageKey, frame.FilePath, frame.IsTemporary),
+                            cancellationToken).ConfigureAwait(false);
+                    }
                 }
                 finally
                 {
-                    // Chưa có upload (15.4) nên file tạm vẫn bị xoá ngay. 15.4 sẽ chuyển cặp (imageKey, frame.FilePath)
-                    // cho hàng đợi upload thay vì xoá ở đây.
-                    FrameFiles.DeleteIfTemporary(frame, logger);
+                    if (!handedOver) FrameFiles.DeleteIfTemporary(frame, logger);
                 }
 
                 // Sau khi publish thành công -> áp dụng state proposals qua TryCommit
