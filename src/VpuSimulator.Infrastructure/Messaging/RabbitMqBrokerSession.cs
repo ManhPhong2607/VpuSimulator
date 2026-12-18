@@ -275,7 +275,7 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
                 _connected = false;
                 _channelReady = false;
                 _channel = null;
-                await CloseQuietlyAsync(channel, connection).ConfigureAwait(false);
+                await CloseQuietlyAsync(channel, connection, _logger, _appId).ConfigureAwait(false);
             }
 
             try
@@ -343,17 +343,24 @@ public sealed class RabbitMqBrokerSession : IBrokerSession
         }
     }
 
-    private async Task CloseQuietlyAsync(IChannel? channel, IConnection? connection)
+    // Mỗi đối tượng có try/catch riêng: channel ném lỗi (mạng đứt) vẫn phải đóng tiếp connection, nếu không socket TCP bị rò qua mỗi lần reconnect.
+    // DisposeAsync của IChannel/IConnection (RabbitMQ.Client 7.x) đóng kết nối nếu còn mở.
+    internal static async Task CloseQuietlyAsync(IAsyncDisposable? channel, IAsyncDisposable? connection, ILogger logger, string appId)
     {
-        // DisposeAsync của IChannel/IConnection (RabbitMQ.Client 7.x) đóng kết nối nếu còn mở.
+        await DisposeQuietlyAsync(channel, "channel", logger, appId).ConfigureAwait(false);
+        await DisposeQuietlyAsync(connection, "connection", logger, appId).ConfigureAwait(false);
+    }
+
+    private static async Task DisposeQuietlyAsync(IAsyncDisposable? target, string what, ILogger logger, string appId)
+    {
+        if (target is null) return;
         try
         {
-            if (channel is not null) await channel.DisposeAsync().ConfigureAwait(false);
-            if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false);
+            await target.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Error while closing connection of identity {AppId}", _appId);
+            logger.LogDebug(ex, "Error while closing {What} of identity {AppId}", what, appId);
         }
     }
 
