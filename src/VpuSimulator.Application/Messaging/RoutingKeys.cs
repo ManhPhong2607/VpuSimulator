@@ -12,9 +12,11 @@ public static class RoutingKeys
     private const string DataPrefix = "inbound.data.vpu.";
     private const string StatusPrefix = "inbound.status.vpu.";
 
+    public const string DataKind = "data";
+
     // Loại bản tin theo routing key, dùng cho log "message sent": data | status | other
     public static string KindOf(string routingKey) =>
-        routingKey.StartsWith(DataPrefix, StringComparison.Ordinal) ? "data"
+        routingKey.StartsWith(DataPrefix, StringComparison.Ordinal) ? DataKind
         : routingKey.StartsWith(StatusPrefix, StringComparison.Ordinal) ? "status"
         : "other";
 

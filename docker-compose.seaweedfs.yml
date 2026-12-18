@@ -1,0 +1,12 @@
+# SeaweedFS cục bộ (master + volume + filer + S3 gateway trong một container). Chạy:
+#   docker compose -f docker-compose.seaweedfs.yml up -d
+# S3 gateway: localhost:8333. Chưa cấu hình danh tính nên không bắt xác thực; môi trường thật dùng khoá do hạ tầng cấp.
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    command: server -s3 -dir=/data
+    ports:
+      - "8333:8333"   # S3 gateway
+      - "9333:9333"   # master
+      - "8888:8888"   # filer
+

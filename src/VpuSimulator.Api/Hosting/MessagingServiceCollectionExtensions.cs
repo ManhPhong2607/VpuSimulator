@@ -13,12 +13,14 @@ using VpuSimulator.Application.Options;
 using VpuSimulator.Application.Scenario;
 using VpuSimulator.Application.Scheduling;
 using VpuSimulator.Application.State;
+using VpuSimulator.Application.Upload;
 using VpuSimulator.Domain.Enums;
 using VpuSimulator.Domain.FollowUp;
 using VpuSimulator.Infrastructure.Frames;
 using VpuSimulator.Infrastructure.Messaging;
 using VpuSimulator.Infrastructure.Persistence;
 using VpuSimulator.Infrastructure.Rules;
+using VpuSimulator.Infrastructure.Storage;
 using VpuSimulator.Rules;
 using VpuSimulator.Rules.FollowUp;
 
@@ -42,13 +44,22 @@ public static class MessagingServiceCollectionExtensions
                 string.Join(Environment.NewLine, settingsErrors));
         }
 
+        if (!SimulationTuning.TryResolve(simulationOptions, out var tuning, out var tuningErrors))
+        {
+            throw new InvalidOperationException(
+                "Cấu hình Simulation không hợp lệ:" + Environment.NewLine +
+                string.Join(Environment.NewLine, tuningErrors));
+        }
+
         services.AddSingleton(settings);
+        services.AddSingleton(tuning);
         
         services.AddSingleton<ISimulatorMetrics, PrometheusSimulatorMetrics>();
         services.AddSingleton(sp => new ProfileCatalog(sp.GetRequiredService<SimulationSettings>()));
         services.AddSingleton(sp => new ProfileService(
             sp.GetRequiredService<ProfileCatalog>(),
-            sp.GetRequiredService<IUnitRegistry>()));
+            sp.GetRequiredService<IUnitRegistry>(),
+            sp.GetRequiredService<LimitsSettings>()));
         
         var badProfiles = options.Identities
             .Where(i => !string.IsNullOrWhiteSpace(i.Profile) && !settings.Profiles.ContainsKey(i.Profile!))
@@ -76,6 +87,57 @@ public static class MessagingServiceCollectionExtensions
         services.AddSingleton<IFrameProvider>(sp => FrameProviderFactory.Create(
             framesSettings, sp.GetRequiredService<ILoggerFactory>().CreateLogger("VpuSimulator.Frames")));
 
+        var storeOptions = configuration.GetStrict<ObjectStoreOptions>("ObjectStore");
+        if (!ObjectStoreSettings.TryResolve(storeOptions, out var storeSettings, out var storeErrors))
+        {
+            throw new InvalidOperationException(
+                "Cấu hình ObjectStore không hợp lệ:" + Environment.NewLine + string.Join(Environment.NewLine, storeErrors));
+        }
+
+        var uploadOptions = configuration.GetStrict<UploadOptions>("Upload");
+        if (!UploadSettings.TryResolve(uploadOptions, out var uploadSettings, out var uploadErrors))
+        {
+            throw new InvalidOperationException(
+                "Cấu hình Upload không hợp lệ:" + Environment.NewLine + string.Join(Environment.NewLine, uploadErrors));
+        }
+
+        var limitsOptions = configuration.GetStrict<LimitsOptions>("Limits");
+        if (!LimitsSettings.TryResolve(limitsOptions, out var limitsSettings, out var limitsErrors))
+        {
+            throw new InvalidOperationException(
+                "Cấu hình Limits không hợp lệ:" + Environment.NewLine + string.Join(Environment.NewLine, limitsErrors));
+        }
+
+        services.AddSingleton(limitsSettings);
+
+        services.AddSingleton(storeSettings);
+        services.AddSingleton(uploadSettings);
+        services.AddSingleton(sp => new S3ObjectStorage(
+            storeSettings, sp.GetRequiredService<ILoggerFactory>().CreateLogger("VpuSimulator.ObjectStore")));
+        services.AddSingleton<IObjectStorage>(sp => sp.GetRequiredService<S3ObjectStorage>());
+        services.AddSingleton<IObjectStorageBootstrap>(sp => sp.GetRequiredService<S3ObjectStorage>());
+        services.AddSingleton<IUploadQueue>(sp =>
+        {
+            if (framesSettings.Provider == FrameProviderKind.Bypass) return NullUploadQueue.Instance;
+
+            var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("VpuSimulator.Upload");
+            IUploadJobStore? jobStore = uploadSettings.Durable
+                ? new FileUploadJobStore(
+                    uploadSettings.StatePath ?? throw new InvalidOperationException("Upload:StatePath bắt buộc khi Upload:Durable = true."),
+                    logger)
+                : null;
+
+            var queue = new UploadQueue(
+                sp.GetRequiredService<IObjectStorage>(),
+                uploadSettings,
+                sp.GetRequiredService<ISimulatorMetrics>(),
+                sp.GetRequiredService<TimeProvider>(),
+                logger,
+                store: jobStore);
+            queue.Restore();
+            return queue;
+        });
+
         services.AddSingleton(TimeProvider.System);
 
         services.AddSingleton(new AppClock(TimeProvider.System.GetUtcNow())); // truyền instance: tạo ngay lúc khởi động
@@ -99,12 +161,14 @@ public static class MessagingServiceCollectionExtensions
         }
 
         // Kho lưu trữ correlation liên kết dữ liệu giữa các bài toán (#1 và #6)
-        services.AddSingleton(CorrelationOptions.Default);
+        services.AddSingleton(new CorrelationOptions(tuning.CorrelationTtl, tuning.CorrelationMax));   // FR-COR-4
         // Một thể hiện duy nhất, hai cách nhìn: kho cho rule (ICorrelationStore) và bộ đọc số lượng cho metrics
         services.AddSingleton<InMemoryCorrelationStore>();
         services.AddSingleton<ICorrelationStore>(sp => sp.GetRequiredService<InMemoryCorrelationStore>());
         services.AddSingleton<ICorrelationStats>(sp => sp.GetRequiredService<InMemoryCorrelationStore>());
 
+        // FR-EVL-6: DefaultFollowUpPolicy nhận FollowUpOptions đã đăng ký này qua tham số constructor
+        services.AddSingleton(new FollowUpOptions(tuning.IllegalStopDeactivateChance, tuning.TrafficSignalDiscardChance));
         // Chính sách follow-up cho các rule có chu kỳ tiếp diễn (Illegal Stop, Traffic Signal Violation)
         services.AddSingleton<IFollowUpPolicy, DefaultFollowUpPolicy>();
 
@@ -129,6 +193,7 @@ public static class MessagingServiceCollectionExtensions
                     appId => sp.GetRequiredService<IdentityLifecycleService>().TryGetBroker(appId),
                     sp.GetRequiredService<ICorrelationStore>(),
                     sp.GetService<ILogger<UnitRunner>>(),
+                    fixedValues: tuning.FixedValues,   // FR-GEN-5
                     onEmitted: key =>
                     {
                         // storm phát nhiều bản tin mỗi giây: chưa có client SSE nào nghe thì khỏi dựng object
@@ -146,7 +211,8 @@ public static class MessagingServiceCollectionExtensions
                     },
                     metrics: sp.GetRequiredService<ISimulatorMetrics>(),
                     frames: sp.GetRequiredService<IFrameProvider>(),
-                    fallbackImageKey: sp.GetRequiredService<FramesSettings>().Fallback.ObjectKey),
+                    fallbackImageKey: sp.GetRequiredService<FramesSettings>().Fallback.ObjectKey,
+                    uploads: sp.GetRequiredService<IUploadQueue>()),
                 fixedPeriodSeconds: view => DensityPeriod.Resolve(view, sp.GetRequiredService<IRuleHandlerRegistry>()),
                 loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
                 sse: sse,
@@ -154,23 +220,32 @@ public static class MessagingServiceCollectionExtensions
         });
         services.AddSingleton<IUnitRegistry>(sp => sp.GetRequiredService<UnitRegistry>());
 
-        services.AddSingleton<ITaskStore>(sp => new InMemoryTaskStore(sp.GetRequiredService<UnitRegistry>()));
+        services.AddSingleton<ITaskStore>(sp => new InMemoryTaskStore(
+            sp.GetRequiredService<UnitRegistry>(),
+            sp.GetRequiredService<LimitsSettings>()));
 
         services.AddSingleton<ICommandHandler>(sp => new AddTaskCommandHandler(
             sp.GetRequiredService<ITaskStore>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<CommandStats>(),
-            isSupportedRule: (name, aiFlowCode) =>
-                sp.GetRequiredService<IRuleHandlerRegistry>().Resolve(name, ToAiFlowCode(aiFlowCode)) is not null,
+            isSupportedRule: IsSupportedRule(sp),
             logger: sp.GetService<ILogger<AddTaskCommandHandler>>()));
 
         services.AddSingleton<ICommandHandler, EndTaskCommandHandler>();
 
         services.AddSingleton<ICommandHandler, StopAllCommandHandler>();
 
-        services.AddSingleton<ICommandHandler, ControlTaskCommandHandler>();
+        services.AddSingleton<ICommandHandler>(sp => new ControlTaskCommandHandler(
+            sp.GetRequiredService<ITaskStore>(),
+            sp.GetRequiredService<CommandStats>(),
+            isSupportedRule: IsSupportedRule(sp),
+            logger: sp.GetService<ILogger<ControlTaskCommandHandler>>()));
 
-        services.AddSingleton<ICommandHandler, UpdateTaskCommandHandler>();
+        services.AddSingleton<ICommandHandler>(sp => new UpdateTaskCommandHandler(
+            sp.GetRequiredService<ITaskStore>(),
+            sp.GetRequiredService<CommandStats>(),
+            isSupportedRule: IsSupportedRule(sp),
+            logger: sp.GetService<ILogger<UpdateTaskCommandHandler>>()));
 
         services.AddSingleton<IInboundMessageHandler, VmsCommandDispatcher>();
 
@@ -186,7 +261,8 @@ public static class MessagingServiceCollectionExtensions
             units: sp.GetService<IUnitRegistry>(),
             profileResolver: name => sp.GetRequiredService<ProfileCatalog>().Get(name),
             correlationStore: sp.GetService<ICorrelationStore>(),
-            sse: sp.GetService<SseEventBus>()));
+            sse: sp.GetService<SseEventBus>(),
+            limits: sp.GetRequiredService<LimitsSettings>()));
 
         services.AddSingleton(sp => new ScenarioLoader(
             sp.GetRequiredService<IdentityLifecycleService>(),
@@ -199,6 +275,11 @@ public static class MessagingServiceCollectionExtensions
 
         return services;
     }
+
+    // FR-CMD-11: một delegate duy nhất cho add-task, cntrl-task và update-task
+    private static Func<string, int?, bool> IsSupportedRule(IServiceProvider sp) =>
+        (name, aiFlowCode) =>
+            sp.GetRequiredService<IRuleHandlerRegistry>().Resolve(name, ToAiFlowCode(aiFlowCode)) is not null;
 
     // Giống cách UnitEmitter ánh xạ: mã ngoài enum coi như vắng mặt, rơi về định nghĩa không ràng buộc
     private static AiFlowCode? ToAiFlowCode(int? code) =>

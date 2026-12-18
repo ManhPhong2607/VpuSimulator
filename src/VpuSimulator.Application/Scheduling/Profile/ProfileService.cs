@@ -1,4 +1,6 @@
-﻿namespace VpuSimulator.Application.Scheduling;
+using VpuSimulator.Application.Options;
+
+namespace VpuSimulator.Application.Scheduling;
 
 public enum ProfileOutcome
 {
@@ -8,6 +10,7 @@ public enum ProfileOutcome
     Invalid,     // dữ liệu sai (Message liệt kê lỗi) hoặc thao tác không áp dụng được
     Protected,   // profile mặc định hệ thống hoặc profile có sẵn: không xoá được
     InUse,       // đang có unit hoặc identity dùng: không xoá được
+    LimitReached,   // đã đủ Limits:MaxProfiles
 }
 
 public sealed record ProfileResult(
@@ -17,10 +20,17 @@ public sealed record ProfileResult(
     int UnitsUpdated = 0);
 
 // Endpoint chỉ việc đổi kết quả thành mã HTTP
-public sealed class ProfileService(ProfileCatalog catalog, IUnitRegistry units)
+public sealed class ProfileService(ProfileCatalog catalog, IUnitRegistry units, LimitsSettings? limits = null)
 {
+    private readonly LimitsSettings _limits = limits ?? LimitsSettings.Unlimited;
     // Các thao tác sửa kho chạy lần lượt, tránh hai yêu cầu xen vào giữa việc kiểm tra và việc ghi
     private readonly object _gate = new();
+
+    // Sàn interval, tránh profile làm unit tick liên tục tới treo CPU
+    private string? BelowFloor(SimulationProfile profile) =>
+        profile.Interval < _limits.MinProfileInterval
+            ? $"interval {profile.Interval.TotalSeconds:0.######} s nhỏ hơn mức tối thiểu {_limits.MinProfileInterval.TotalMilliseconds:0.###} ms (Limits:MinProfileInterval)"
+            : null;
 
     public ProfileResult Create(string name, ProfileInput input)
     {
@@ -37,8 +47,21 @@ public sealed class ProfileService(ProfileCatalog catalog, IUnitRegistry units)
             return Invalid(errors);
         }
 
+        var tooFast = BelowFloor(profile!);
+        if (tooFast is not null)
+        {
+            return new ProfileResult(ProfileOutcome.Invalid, Message: tooFast);
+        }
+
         lock (_gate)
         {
+            // Đếm cả hai profile có sẵn (normal, storm); tên trùng vẫn báo Duplicate trước khi báo đầy
+            if (!catalog.Contains(name) && catalog.Names().Count >= _limits.MaxProfiles)
+            {
+                return new ProfileResult(ProfileOutcome.LimitReached,
+                    Message: $"Đã đủ {_limits.MaxProfiles} profile (Limits:MaxProfiles, tính cả normal và storm). Xoá bớt hoặc nâng giới hạn trong cấu hình.");
+            }
+
             return catalog.TryAdd(profile!)
                 ? new ProfileResult(ProfileOutcome.Done, profile)
                 : new ProfileResult(ProfileOutcome.Duplicate, Message: $"Profile '{name}' đã tồn tại.");
@@ -52,6 +75,12 @@ public sealed class ProfileService(ProfileCatalog catalog, IUnitRegistry units)
         if (!input.TryBuild(name, out var profile, out var errors))
         {
             return Invalid(errors);
+        }
+
+        var tooFast = BelowFloor(profile!);
+        if (tooFast is not null)
+        {
+            return new ProfileResult(ProfileOutcome.Invalid, Message: tooFast);
         }
 
         lock (_gate)

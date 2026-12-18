@@ -76,6 +76,18 @@ public sealed class AddTaskCommandHandler : ICommandHandler
                 _logger.LogWarning("Identity {AppId}, task {TaskId}: {Warning}", appId, task.TaskId, warning);
             }
 
+            var applied = _store.Upsert(appId, task);
+            if (applied.IsRejected)
+            {
+                // Vượt giới hạn thì không chạy, báo failed như task sai kiểu. Làm TRƯỚC khi đếm rule bị bỏ
+                // để rules_skipped_total không đếm cho task chưa từng được nhận.
+                _stats.Reject(appId, CommandStatNames.LimitExceeded);
+                _logger.LogWarning("Identity {AppId}: task {TaskId} bị từ chối do vượt giới hạn ({Limit}), phát status failed",
+                    appId, task.TaskId, applied.Rejection);
+                await PublishAsync(context, StatusMessages.TaskFailed(task.TaskId, _time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             foreach (var skipped in task.SkippedRules)
             {
                 if (skipped is { Reason: RuleSkipReason.Unsupported, Name: not null })
@@ -84,7 +96,6 @@ public sealed class AddTaskCommandHandler : ICommandHandler
                 }
             }
 
-            var applied = _store.Upsert(appId, task);
             if (applied.Created)
             {
                 _logger.LogInformation("Identity {AppId}: task {TaskId} khởi động với {Rules} rule", appId, task.TaskId, task.Rules.Count);

@@ -42,6 +42,18 @@ public interface ISimulatorMetrics
 
     //Kết quả một lần lấy frame (frame_outcomes_total, FR-FRM). provider: bypass | fixture | live. outcome: success | fallback | error
     void FrameAcquired(string provider, string outcome);
+
+    void UploadOutcome(string outcome) { }
+
+    // Task đã bị gỡ khỏi kho: cài đặt thật dọn các chuỗi metric mang nhãn task của nó. Mặc định không làm gì
+    void TaskRemoved(string appId, string taskId) { }
+}
+
+public static class UploadOutcomeLabel
+{
+    public const string Success = "success";
+    public const string Failed = "failed";
+    public const string Dropped = "dropped";
 }
 
 //Giá trị nhãn <c>reason</c> của ticks_skipped_total (Phụ lục B). model_busy sẽ thêm khi làm chế độ model

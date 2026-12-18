@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using VpuSimulator.Application.Commands;
 using VpuSimulator.Application.Identity;
 using VpuSimulator.Application.Scheduling;
+using VpuSimulator.Application.Security;
 using VpuSimulator.Application.State;
 
 namespace VpuSimulator.Api.Endpoints;
@@ -151,7 +152,7 @@ public static partial class ControlApiEndpoints
             t.SourceInfo is null
                 ? null
                 : new SourceInfoDto(t.SourceInfo.Name, t.SourceInfo.Address, t.SourceInfo.Location),
-            t.Url,
+            UrlMask.MaskUrl(t.Url),   // NFR-SEC-1: không trả user:password của RTSP ra API
             t.Capability is null ? null : new CapabilityDto(t.Capability.Width, t.Capability.Height, t.Capability.Fps),
             eps.ForTask(appId, t.TaskId),
             offReason is null,

@@ -152,7 +152,7 @@ public static partial class ControlApiEndpoints
     private static IResult ProfileError(ProfileResult result) => result.Outcome switch
     {
         ProfileOutcome.NotFound => Results.NotFound(new ErrorDto(result.Message ?? "Không có profile này.")),
-        ProfileOutcome.Duplicate or ProfileOutcome.Protected or ProfileOutcome.InUse =>
+        ProfileOutcome.Duplicate or ProfileOutcome.Protected or ProfileOutcome.InUse or ProfileOutcome.LimitReached =>
             Results.Conflict(new ErrorDto(result.Message ?? "Thao tác xung đột với trạng thái hiện tại.")),
         _ => Results.BadRequest(new ErrorDto(result.Message ?? "Dữ liệu không hợp lệ.")),
     };

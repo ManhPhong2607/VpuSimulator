@@ -52,6 +52,12 @@ public sealed class InMemoryCorrelationStore : ICorrelationStore, ICorrelationSt
 
     public void Write(string appId, string key, object value)
     {
+        // FR-COR-4: TTL ≤ 0 là tắt ghi nhớ
+        if (_options.Ttl <= TimeSpan.Zero)
+        {
+            return;
+        }
+
         var b = _byAppId.GetOrAdd(appId, _ => new Bucket());
         lock (b.Gate)
         {
@@ -124,8 +130,7 @@ public sealed class InMemoryCorrelationStore : ICorrelationStore, ICorrelationSt
 
     public void Clear(string appId)
     {
-        if (!_byAppId.TryGetValue(appId, out var b)) return;
-        lock (b.Gate) { b.Items.Clear(); b.Order.Clear(); }
+        _byAppId.TryRemove(appId, out _);
     }
 
     public void ClearAll()

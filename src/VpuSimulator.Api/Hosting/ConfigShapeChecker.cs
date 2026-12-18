@@ -4,7 +4,7 @@ using System.Reflection;
 
 namespace VpuSimulator.Api.Hosting;
 
-/// <summary>Khung các khoá Log:* hợp lệ. Thêm khoá mới ở bước 14.3 thì thêm vào đây.</summary>
+//  Khung các khoá Log:* hợp lệ
 internal sealed class LogConfigShape
 {
     public string? Level { get; set; }
@@ -36,8 +36,11 @@ public static class ConfigShapeChecker
         ("Simulation", typeof(Application.Configuration.SimulationOptions)),
         ("Profiles", typeof(Dictionary<string, Application.Configuration.ProfileOptions>)),
         ("Frames", typeof(Application.Options.FramesOptions)),
+        ("ObjectStore", typeof(Application.Options.ObjectStoreOptions)),
+        ("Upload", typeof(Application.Options.UploadOptions)),
         ("Log", typeof(LogConfigShape)),
         ("Api", typeof(ApiConfigShape)),
+        ("Limits", typeof(Application.Options.LimitsOptions)),
     ];
 
     public static IReadOnlyList<string> Check(IConfiguration configuration)

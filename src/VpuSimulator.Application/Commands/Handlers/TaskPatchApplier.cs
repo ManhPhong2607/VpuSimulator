@@ -99,6 +99,15 @@ internal sealed class TaskPatchApplier
             return;
         }
 
+        if (result.IsRejected)
+        {
+            // Bản vá làm số rule vượt Limits:MaxRulesPerTask; kho đã giữ nguyên task cũ
+            _stats.Reject(appId, CommandStatNames.LimitExceeded);
+            _logger.LogWarning("Identity {AppId}: {Command} cho task {TaskId} bị từ chối do vượt giới hạn ({Limit}), giữ nguyên task cũ",
+                appId, command, taskId, result.Rejection);
+            return;
+        }
+
         if (rejection is not null)
         {
             _logger.LogWarning("Identity {AppId}: {Command} cho task {TaskId} bị từ chối, giữ nguyên task cũ: {Reason}",

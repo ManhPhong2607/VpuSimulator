@@ -22,6 +22,8 @@ public enum IdentityOpResult
     UnknownBroker,
     Failed,
     UnknownProfile,
+    LimitReached,
+    HeartbeatBelowMinimum,
 }
 
 public enum HeartbeatUpdateResult
@@ -29,6 +31,7 @@ public enum HeartbeatUpdateResult
     Updated,
     NotFound,
     Invalid,
+    BelowMinimum,
 }
 
 public sealed record IdentityStatus(
@@ -65,6 +68,7 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
     private readonly Func<string, SimulationProfile?>? _profileResolver;
     private readonly ICorrelationStore? _correlationStore;
     private readonly SseEventBus? _sse;
+    private readonly LimitsSettings _limits;
 
     public IdentityLifecycleService(
         IMessageBrokerFactory factory,
@@ -76,7 +80,8 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         IUnitRegistry? units = null,
         Func<string, SimulationProfile?>? profileResolver = null,
         ICorrelationStore? correlationStore = null,
-        SseEventBus? sse = null)
+        SseEventBus? sse = null,
+        LimitsSettings? limits = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(time);
@@ -91,10 +96,13 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         _profileResolver = profileResolver;
         _correlationStore = correlationStore;
         _sse = sse;
+        _limits = limits ?? LimitsSettings.Unlimited;
     }
 
     //Danh sách app_id đang chạy
     public IReadOnlyCollection<string> AppIds => _identities.Keys.ToArray();
+    public TimeSpan MinHeartbeat => _limits.MinHeartbeat;
+    public int MaxIdentities => _limits.MaxIdentities;
 
     public async Task<IdentityOpResult> AddAsync(IdentityOptions options, CancellationToken cancellationToken = default)
     {
@@ -106,9 +114,14 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
             return IdentityOpResult.InvalidAppId;
         }
 
-        if (!TryResolveInterval(options.Heartbeat, out var interval))
+        var check = ResolveInterval(options.Heartbeat, out var interval);
+        if (check == IntervalCheck.Unparseable)
         {
             return IdentityOpResult.InvalidHeartbeat;
+        }
+        if (check == IntervalCheck.BelowMinimum)
+        {
+            return IdentityOpResult.HeartbeatBelowMinimum;
         }
 
         var brokerName = string.IsNullOrWhiteSpace(options.Broker) ? BrokerTargetOptions.DefaultName : options.Broker;
@@ -133,6 +146,14 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
             if (_identities.ContainsKey(appId))
             {
                 return IdentityOpResult.Duplicate;
+            }
+
+            //kiểm đếm trong cổng _gate nên hai request cùng lúc không cùng lọt qua trần.
+            // Đặt SAU kiểm trùng để app_id trùng vẫn báo Duplicate chứ không báo "đã đủ".
+            if (_identities.Count >= _limits.MaxIdentities)
+            {
+                _logger.LogWarning("Từ chối identity {AppId}: đã đủ Limits:MaxIdentities = {Max}", appId, _limits.MaxIdentities);
+                return IdentityOpResult.LimitReached;
             }
 
             IBrokerSession session;
@@ -237,15 +258,12 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         if (!_identities.TryGetValue(appId, out var running)) return false;
         if (Interlocked.Exchange(ref running.Stopping, 1) == 1) return false;
 
-        try
-        {
-            ClearTasks(appId);
-            _units?.ForgetIdentity(appId);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Identity {AppId}: lỗi khi gỡ task/unit, vẫn tiếp tục dừng identity", appId);
-        }
+        // Ngừng nhận lệnh VMS NGAY. Dừng identity mất tới vài giây (chờ heartbeat, phát stop, đóng session); nếu consumer
+        // còn mở trong lúc đó thì add-task đến sẽ tạo task và unit mới cho identity sắp biến mất, và chúng mồ côi vĩnh viễn.
+        running.Session.OnMessageAsync = null;
+
+        // Gỡ task/unit sớm để unit ngừng phát ngay trong lúc dừng identity
+        ClearTasksAndUnits(appId);
 
         try
         {
@@ -253,7 +271,11 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         }
         finally
         {
-            // Xoá correlation SAU khi dừng: heartbeat đã ngừng, session đã đóng, runner đã bị gỡ ở bước trên,
+            // Lệnh đang xử lý dở đúng lúc ngắt callback có thể vừa kịp tạo task: dọn thêm một lần sau khi session đã đóng
+            // (Clear và ForgetIdentity đều idempotent).
+            ClearTasksAndUnits(appId);
+
+            // Xoá correlation SAU khi dừng: heartbeat đã ngừng, session đã đóng, runner đã bị gỡ ở các bước trên,
             // nên không còn ai ghi thêm entry của identity này (FR-ID-6).
             try
             {
@@ -266,9 +288,23 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
 
             _identities.TryRemove(new KeyValuePair<string, RunningIdentity>(appId, running));
         }
-        
+
         _sse?.Publish("identity_removed", new { type = "identity_removed", app_id = appId });
         return true;
+    }
+
+    // Không ném exception: lỗi dọn dẹp không được làm dừng việc gỡ identity
+    private void ClearTasksAndUnits(string appId)
+    {
+        try
+        {
+            ClearTasks(appId);
+            _units?.ForgetIdentity(appId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Identity {AppId}: lỗi khi gỡ task/unit, vẫn tiếp tục dừng identity", appId);
+        }
     }
 
     //Tắt có trật tự: mỗi identity phát stop cấp process rồi đóng session
@@ -354,21 +390,30 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         }
     }
 
-    private static bool TryResolveInterval(string? text, out TimeSpan interval)
+    private enum IntervalCheck { Ok, Unparseable, BelowMinimum }
+
+    // Không còn static vì cần đọc sàn Limits:MinHeartbeat
+    private IntervalCheck ResolveInterval(string? text, out TimeSpan interval)
     {
         interval = DefaultHeartbeat;
         if (string.IsNullOrWhiteSpace(text))
         {
-            return true; // không cấu hình → mặc định 30s
+            return IntervalCheck.Ok; // không cấu hình → mặc định 30s
         }
 
         if (!DurationParser.TryParse(text, out var parsed))
         {
-            return false; // không parse được → từ chối ("heartbeat parse được")
+            return IntervalCheck.Unparseable; // không parse được → từ chối ("heartbeat parse được")
         }
 
-        interval = parsed > TimeSpan.Zero ? parsed : DefaultHeartbeat; // ≤ 0 nghĩa là 30s
-        return true;
+        // Chỉ giá trị DƯƠNG nhỏ hơn sàn bị từ chối; ≤ 0 vẫn nghĩa là 30s như quy tắc cấu hình cũ
+        if (parsed > TimeSpan.Zero && parsed < _limits.MinHeartbeat)
+        {
+            return IntervalCheck.BelowMinimum;
+        }
+
+        interval = parsed > TimeSpan.Zero ? parsed : DefaultHeartbeat;
+        return IntervalCheck.Ok;
     }
 
     private sealed class IdentityPower
@@ -407,9 +452,19 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
             return HeartbeatUpdateResult.NotFound;
         }
 
-        if (string.IsNullOrWhiteSpace(text) || !TryResolveInterval(text, out var interval))
+        if (string.IsNullOrWhiteSpace(text))
         {
             return HeartbeatUpdateResult.Invalid;
+        }
+
+        var check = ResolveInterval(text, out var interval);
+        if (check == IntervalCheck.Unparseable)
+        {
+            return HeartbeatUpdateResult.Invalid;
+        }
+        if (check == IntervalCheck.BelowMinimum)
+        {
+            return HeartbeatUpdateResult.BelowMinimum;
         }
 
         running.Loop.SetInterval(interval);

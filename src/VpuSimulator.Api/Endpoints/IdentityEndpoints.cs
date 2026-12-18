@@ -74,6 +74,14 @@ public static partial class ControlApiEndpoints
             case IdentityOpResult.UnknownBroker:
                 return Results.BadRequest(new ErrorDto("Target broker của identity không tồn tại."));
 
+            case IdentityOpResult.HeartbeatBelowMinimum:
+                return Results.BadRequest(new ErrorDto(
+                    $"heartbeat '{body.Heartbeat}' nhỏ hơn mức tối thiểu {identities.MinHeartbeat.TotalMilliseconds:0.###} ms (Limits:MinHeartbeat)."));
+
+            case IdentityOpResult.LimitReached:
+                return Results.Conflict(new ErrorDto(
+                    $"Đã đủ {identities.MaxIdentities} identity (Limits:MaxIdentities). Gỡ bớt identity hoặc nâng giới hạn trong cấu hình."));
+
             default:
                 return Results.Json(
                     new ErrorDto("Không tạo được session broker cho identity, xem log để biết lý do."),
@@ -155,6 +163,9 @@ public static partial class ControlApiEndpoints
                 case HeartbeatUpdateResult.Invalid:
                     return Results.BadRequest(new ErrorDto(
                         $"heartbeat.interval '{interval}' không hợp lệ, ví dụ 500ms, 30s, 5m."));
+                case HeartbeatUpdateResult.BelowMinimum:
+                    return Results.BadRequest(new ErrorDto(
+                        $"heartbeat.interval '{interval}' nhỏ hơn mức tối thiểu {identities.MinHeartbeat.TotalMilliseconds:0.###} ms (Limits:MinHeartbeat)."));
             }
         }
 

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using VpuSimulator.Application.Security;
 
 namespace VpuSimulator.Application.Commands;
 
@@ -62,7 +63,7 @@ public static class VmsCommandParser
     private static VmsEnvelopeParseResult Fail(VmsParseFailureReason reason, ReadOnlyMemory<byte> body)
     {
         var length = Math.Min(PreviewBytes, body.Length);
-        var preview = Encoding.UTF8.GetString(body.Span[..length]);
+        var preview = UrlMask.MaskInText(Encoding.UTF8.GetString(body.Span[..length]));
         return new VmsEnvelopeParseResult(null, new VmsParseFailure(reason, preview));
     }
 }
