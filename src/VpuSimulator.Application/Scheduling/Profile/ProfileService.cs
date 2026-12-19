@@ -26,11 +26,23 @@ public sealed class ProfileService(ProfileCatalog catalog, IUnitRegistry units, 
     // Các thao tác sửa kho chạy lần lượt, tránh hai yêu cầu xen vào giữa việc kiểm tra và việc ghi
     private readonly object _gate = new();
 
-    // Sàn interval, tránh profile làm unit tick liên tục tới treo CPU
-    private string? BelowFloor(SimulationProfile profile) =>
-        profile.Interval < _limits.MinProfileInterval
-            ? $"interval {profile.Interval.TotalSeconds:0.######} s nhỏ hơn mức tối thiểu {_limits.MinProfileInterval.TotalMilliseconds:0.###} ms (Limits:MinProfileInterval)"
-            : null;
+    // Sàn nhịp, tránh profile làm unit tick liên tục tới treo CPU. Kiểm cả interval lẫn tốc độ cao nhất của ramp
+    private string? BelowFloor(SimulationProfile profile)
+    {
+        if (profile.Interval < _limits.MinProfileInterval)
+        {
+            return $"interval {profile.Interval.TotalSeconds:0.######} s nhỏ hơn mức tối thiểu {_limits.MinProfileInterval.TotalMilliseconds:0.###} ms (Limits:MinProfileInterval)";
+        }
+
+        // Ramp thay interval khi tính nhịp (FR-SIM-10), nên tốc độ cao nhất của nó cũng phải tôn trọng sàn
+        if (profile.RampPeakRate() is { } peak && 1d / peak < _limits.MinProfileInterval.TotalSeconds)
+        {
+            return $"ramp có tốc độ tối đa {peak:0.######} tick/s, tức mỗi {1000d / peak:0.######} ms một tick, " +
+                   $"nhỏ hơn mức tối thiểu {_limits.MinProfileInterval.TotalMilliseconds:0.###} ms (Limits:MinProfileInterval)";
+        }
+
+        return null;
+    }
 
     public ProfileResult Create(string name, ProfileInput input)
     {
@@ -128,6 +140,50 @@ public sealed class ProfileService(ProfileCatalog catalog, IUnitRegistry units, 
 
             catalog.TryRemove(name);
             return new ProfileResult(ProfileOutcome.Done);
+        }
+    }
+
+    /// <summary>
+    /// Tra profile theo tên rồi chạy `use` với đúng định nghĩa đó, TRONG cùng khoá với Create/Update/Delete/Reset.
+    /// Nhờ vậy giữa lúc tra và lúc dùng không có Delete hay Update nào chen vào. false nếu không có profile.
+    /// Chỉ làm việc nhanh trong `use` (đang giữ khoá).
+    /// </summary>
+    public bool TryUse(string name, Action<SimulationProfile> use)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(use);
+
+        lock (_gate)
+        {
+            var profile = catalog.Get(name);
+            if (profile is null)
+            {
+                return false;
+            }
+
+            use(profile);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Áp profile cho các unit theo phạm vi (FR-SIM-9): tra và áp dụng trong cùng khoá. NotFound nếu không có profile.
+    /// appId/taskId để null nghĩa là mọi unit; task phải đi kèm app_id (người gọi đã kiểm).
+    /// </summary>
+    public ProfileResult Apply(string name, string? appId = null, string? taskId = null)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        lock (_gate)
+        {
+            var profile = catalog.Get(name);
+            if (profile is null)
+            {
+                return NotFound(name);
+            }
+
+            var updated = units.ApplyProfile(profile, appId, taskId);
+            return new ProfileResult(ProfileOutcome.Done, profile, UnitsUpdated: updated);
         }
     }
 

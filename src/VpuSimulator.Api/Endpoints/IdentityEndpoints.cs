@@ -82,6 +82,11 @@ public static partial class ControlApiEndpoints
                 return Results.Conflict(new ErrorDto(
                     $"Đã đủ {identities.MaxIdentities} identity (Limits:MaxIdentities). Gỡ bớt identity hoặc nâng giới hạn trong cấu hình."));
 
+            case IdentityOpResult.ShuttingDown:
+                return Results.Json(
+                    new ErrorDto("Simulator đang tắt, không thêm identity được."),
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+
             default:
                 return Results.Json(
                     new ErrorDto("Không tạo được session broker cho identity, xem log để biết lý do."),
