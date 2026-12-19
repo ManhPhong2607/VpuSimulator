@@ -56,6 +56,9 @@ public static partial class ControlApiEndpoints
         api.MapPost("/logs/level", SetLogLevel);
         api.MapPost("/logs/verbose", SetLogVerbose);
 
+        // Frame
+        api.MapPut("/frames/provider", PutFrameProvider);
+
         return app;
     }
 }

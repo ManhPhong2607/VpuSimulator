@@ -382,11 +382,12 @@ public static class UnitEmitter
             return null;
         }
 
+        var providerName = frames.Name;
         try
         {
             var result = await frames.AcquireAsync(
                 new FrameRequest(unit.AppId, unit.TaskId, unit.SourceId, rtspUrl), cancellationToken).ConfigureAwait(false);
-            metrics.FrameAcquired(frames.Name, FrameOutcomeLabel.Of(result.Outcome));
+            metrics.FrameAcquired(providerName, FrameOutcomeLabel.Of(result.Outcome));
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -395,7 +396,7 @@ public static class UnitEmitter
         }
         catch (Exception ex)
         {
-            metrics.FrameAcquired(frames.Name, FrameOutcomeLabel.Error);
+            metrics.FrameAcquired(providerName, FrameOutcomeLabel.Error);
             logger?.LogWarning(ex, "Unit {Unit}: lấy frame lỗi, sự kiện vẫn được phát", key);
             return null;
         }
