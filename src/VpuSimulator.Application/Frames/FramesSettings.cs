@@ -27,8 +27,13 @@ public sealed record FramesSettings(
 
     public const string DefaultCaptureTool = "ffmpeg";
 
-    public string EffectiveTempDir => TempDir ?? DefaultTempDir;
+    public string EffectiveTempDir => TempDir is null ? DefaultTempDir : ResolveDir(TempDir);
+    public string? EffectiveFixtureDir => FixtureDir is null ? null : ResolveDir(FixtureDir);
     public string EffectiveCaptureTool => CaptureToolPath ?? DefaultCaptureTool;
+
+    // Đường dẫn tương đối tính từ thư mục chứa app, không phải thư mục làm việc hiện tại (khác nhau khi
+    // chạy từ shortcut hay làm Windows service). Đường dẫn tuyệt đối giữ nguyên. Không chạm đĩa.
+    private static string ResolveDir(string path) => Path.GetFullPath(path.Trim(), AppContext.BaseDirectory);
 
     public static bool TryResolve(
         FramesOptions options,

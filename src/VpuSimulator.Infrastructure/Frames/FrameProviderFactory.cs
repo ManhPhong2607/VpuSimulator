@@ -18,7 +18,7 @@ public static class FrameProviderFactory
 
         if (settings.Provider == FrameProviderKind.Fixture)
         {
-            var dir = settings.FixtureDir!;   // TryResolve đã bảo đảm không rỗng
+            var dir = settings.EffectiveFixtureDir!;   // TryResolve đã bảo đảm không rỗng
             if (!Directory.Exists(dir))
                 errors.Add($"Frames:FixtureDir = '{dir}': thư mục không tồn tại.");
             else if (FixtureFrameProvider.FindImages(dir).Count == 0)
@@ -51,7 +51,7 @@ public static class FrameProviderFactory
         return settings.Provider switch
         {
             FrameProviderKind.Bypass => new BypassFrameProvider(),
-            FrameProviderKind.Fixture => new FixtureFrameProvider(FixtureFrameProvider.FindImages(settings.FixtureDir!)),
+            FrameProviderKind.Fixture => new FixtureFrameProvider(FixtureFrameProvider.FindImages(settings.EffectiveFixtureDir!)),
             FrameProviderKind.Live => CreateLive(settings, logger),
             _ => throw new NotSupportedException($"Chế độ frame '{settings.Provider}' chưa được cài đặt."),
         };
