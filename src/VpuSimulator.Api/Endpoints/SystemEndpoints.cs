@@ -7,6 +7,7 @@ using VpuSimulator.Application.Logging;
 using VpuSimulator.Application.Options;
 using VpuSimulator.Application.Scheduling;
 using VpuSimulator.Application.Upload;
+using VpuSimulator.Infrastructure.Frames;
 using VpuSimulator.Infrastructure.Persistence;
 using VpuSimulator.Rules;
 
@@ -64,6 +65,7 @@ public static partial class ControlApiEndpoints
         LogBuffer logBuffer,
         ObjectStoreSettings objectStore,
         UploadSettings upload,
+        FrameModeService frameMode,
         IConfiguration configuration)
     {
         static string? MaskSecret(string? secret) =>
@@ -133,6 +135,10 @@ public static partial class ControlApiEndpoints
                 use_ssl = objectStore.UseSsl,
                 access_key = MaskSecret(objectStore.AccessKey),
                 secret_key = MaskSecret(objectStore.SecretKey),
+            },
+            frames = new
+            {
+                provider = frameMode.Current,   // chế độ đang chạy (có thể khác cấu hình nếu đã đổi qua API)
             },
             upload = new
             {

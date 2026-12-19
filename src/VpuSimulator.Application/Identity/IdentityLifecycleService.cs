@@ -24,6 +24,7 @@ public enum IdentityOpResult
     UnknownProfile,
     LimitReached,
     HeartbeatBelowMinimum,
+    ShuttingDown,
 }
 
 public enum HeartbeatUpdateResult
@@ -69,6 +70,9 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
     private readonly ICorrelationStore? _correlationStore;
     private readonly SseEventBus? _sse;
     private readonly LimitsSettings _limits;
+    private readonly Func<string, Action<SimulationProfile>, bool>? _profileBinder;
+    // Đặt true khi bắt đầu tắt máy. volatile: đọc được không cần khoá; AddAsync kiểm lại SAU khi giữ _gate
+    private volatile bool _closed;
 
     public IdentityLifecycleService(
         IMessageBrokerFactory factory,
@@ -81,7 +85,8 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         Func<string, SimulationProfile?>? profileResolver = null,
         ICorrelationStore? correlationStore = null,
         SseEventBus? sse = null,
-        LimitsSettings? limits = null)
+        LimitsSettings? limits = null,
+        Func<string, Action<SimulationProfile>, bool>? profileBinder = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(time);
@@ -97,6 +102,7 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         _correlationStore = correlationStore;
         _sse = sse;
         _limits = limits ?? LimitsSettings.Unlimited;
+        _profileBinder = profileBinder;
     }
 
     //Danh sách app_id đang chạy
@@ -143,6 +149,13 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Đang tắt máy thì không thêm identity mới. Kiểm SAU khi giữ _gate: StopAllAsync cũng lấy _gate một lần
+            // sau khi đặt cờ, nên AddAsync nào đã qua đây thì StopAllAsync sẽ chờ nó xong rồi mới chụp danh sách.
+            if (_closed)
+            {
+                return IdentityOpResult.ShuttingDown;
+            }
+
             if (_identities.ContainsKey(appId))
             {
                 return IdentityOpResult.Duplicate;
@@ -170,7 +183,25 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
 
             if (profile is not null)
             {
-                _units?.SetIdentityProfile(appId, profile);
+                // Profile đã tra ở đầu hàm có thể đã bị xoá hoặc sửa từ lúc đó. Gán lại bằng cách tra LẠI và gán
+                // trong cùng khoá với Delete/Update profile (profileBinder); không có binder thì dùng bản đã tra.
+                bool bound;
+                if (_profileBinder is null)
+                {
+                    _units?.SetIdentityProfile(appId, profile);
+                    bound = true;
+                }
+                else
+                {
+                    bound = _profileBinder(options.Profile!, p => _units?.SetIdentityProfile(appId, p));
+                }
+
+                if (!bound)
+                {
+                    // Profile vừa bị xoá: session mới tạo chưa Start nên chỉ cần đóng, chưa có gì để dọn thêm
+                    await DisposeSessionAsync(session, appId).ConfigureAwait(false);
+                    return IdentityOpResult.UnknownProfile;
+                }
             }
 
             var registered = false;
@@ -307,9 +338,23 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
         }
     }
 
-    //Tắt có trật tự: mỗi identity phát stop cấp process rồi đóng session
+    // Tắt có trật tự: mỗi identity phát stop cấp process rồi đóng session
     public async Task StopAllAsync(CancellationToken cancellationToken = default)
     {
+        // Đặt cờ TRƯỚC để AddAsync mới vào bị từ chối, rồi lấy _gate một lần để chờ AddAsync đang chạy dở xong.
+        // Sau đó mới chụp danh sách: không còn identity nào được thêm sau lúc chụp.
+        _closed = true;
+        try
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            _gate.Release();
+        }
+        catch (OperationCanceledException)
+        {
+            // Hết thời gian chờ: vẫn dừng những identity đã có, cờ _closed đã chặn identity mới
+            _logger.LogWarning("Hết thời gian chờ lệnh thêm identity đang chạy dở khi tắt máy");
+        }
+
         var appIds = _identities.Keys.ToArray();
         await Task.WhenAll(appIds.Select(id => RemoveAsync(id, cancellationToken))).ConfigureAwait(false);
     }
@@ -317,7 +362,10 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopAllAsync().ConfigureAwait(false);
-        _gate.Dispose();
+
+        // Cố ý KHÔNG Dispose _gate: AddAsync đến muộn vẫn gọi WaitAsync/Release được và nhận ShuttingDown,
+        // thay vì ném ObjectDisposedException. SemaphoreSlim chỉ cấp phát WaitHandle khi có người dùng
+        // AvailableWaitHandle, nên không có tài nguyên nào bị bỏ sót.
     }
 
     private async Task StopIdentityAsync(string appId, RunningIdentity running, CancellationToken cancellationToken)
@@ -418,6 +466,8 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
 
     private sealed class IdentityPower
     {
+        // Khoá chung cho hai cờ và mọi hệ quả của chúng (Loop.Enabled, unit On/Off)
+        public readonly object Sync = new();
         public volatile bool VpuEnabled = true;
         public volatile bool HeartbeatEnabled = true;
     }
@@ -482,9 +532,14 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
             return false;
         }
 
-        running.Power.VpuEnabled = enabled;                                  // cổng trước
-        running.Loop.Enabled = enabled && running.Power.HeartbeatEnabled;
-        _units?.SetIdentityOff(appId, !enabled);                             // rồi unit
+        // Ghi cờ và hệ quả trong một khoá, nếu không hai lệnh đồng thời có thể để VPU Off mà heartbeat vẫn chạy
+        lock (running.Power.Sync)
+        {
+            running.Power.VpuEnabled = enabled;                              // cổng trước
+            running.Loop.Enabled = enabled && running.Power.HeartbeatEnabled;
+            _units?.SetIdentityOff(appId, !enabled);                         // rồi unit
+        }
+
         _logger.LogInformation("Identity {AppId}: VPU {State}", appId, enabled ? "On" : "Off");
         return true;
     }
@@ -499,11 +554,22 @@ public sealed class IdentityLifecycleService : IAsyncDisposable
             return false;
         }
 
-        running.Power.HeartbeatEnabled = enabled;
-        running.Loop.Enabled = enabled && running.Power.VpuEnabled;
+        lock (running.Power.Sync)
+        {
+            running.Power.HeartbeatEnabled = enabled;
+            running.Loop.Enabled = enabled && running.Power.VpuEnabled;
+        }
+
         _logger.LogInformation("Identity {AppId}: heartbeat {State}", appId, enabled ? "bật" : "tắt");
         return true;
     }
+
+    /// <summary>
+    /// Vòng heartbeat của identity có đang bật không (= VPU On và heartbeat On); null nếu không có identity.
+    /// Dùng để chẩn đoán và để test điều kiện tranh chấp, vì IdentityStatus không có trường này.
+    /// </summary>
+    public bool? IsHeartbeatLoopEnabled(string appId) =>
+        _identities.TryGetValue(appId, out var running) ? running.Loop.Enabled : null;
 
     public IReadOnlyList<IdentityStatus> GetStatuses() =>
         _identities.Select(kv => new IdentityStatus(kv.Key, kv.Value.Session.IsConnected,

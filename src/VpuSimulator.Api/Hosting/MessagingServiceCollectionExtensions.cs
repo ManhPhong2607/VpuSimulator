@@ -84,8 +84,14 @@ public static class MessagingServiceCollectionExtensions
         }
 
         services.AddSingleton(framesSettings);
-        services.AddSingleton<IFrameProvider>(sp => FrameProviderFactory.Create(
-            framesSettings, sp.GetRequiredService<ILoggerFactory>().CreateLogger("VpuSimulator.Frames")));
+        services.AddSingleton(sp => new SwitchableFrameProvider(FrameProviderFactory.Create(
+            framesSettings, sp.GetRequiredService<ILoggerFactory>().CreateLogger("VpuSimulator.Frames"))));
+        services.AddSingleton<IFrameProvider>(sp => sp.GetRequiredService<SwitchableFrameProvider>());
+        services.AddSingleton(sp => new FrameModeService(
+            sp.GetRequiredService<SwitchableFrameProvider>(),
+            framesSettings,
+            sp.GetRequiredService<IObjectStorageBootstrap>(),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("VpuSimulator.Frames")));
 
         var storeOptions = configuration.GetStrict<ObjectStoreOptions>("ObjectStore");
         if (!ObjectStoreSettings.TryResolve(storeOptions, out var storeSettings, out var storeErrors))
@@ -118,8 +124,6 @@ public static class MessagingServiceCollectionExtensions
         services.AddSingleton<IObjectStorageBootstrap>(sp => sp.GetRequiredService<S3ObjectStorage>());
         services.AddSingleton<IUploadQueue>(sp =>
         {
-            if (framesSettings.Provider == FrameProviderKind.Bypass) return NullUploadQueue.Instance;
-
             var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("VpuSimulator.Upload");
             IUploadJobStore? jobStore = uploadSettings.Durable
                 ? new FileUploadJobStore(
@@ -260,6 +264,7 @@ public static class MessagingServiceCollectionExtensions
             taskStore: sp.GetService<ITaskStore>(),
             units: sp.GetService<IUnitRegistry>(),
             profileResolver: name => sp.GetRequiredService<ProfileCatalog>().Get(name),
+            profileBinder: (name, bind) => sp.GetRequiredService<ProfileService>().TryUse(name, bind),
             correlationStore: sp.GetService<ICorrelationStore>(),
             sse: sp.GetService<SseEventBus>(),
             limits: sp.GetRequiredService<LimitsSettings>()));

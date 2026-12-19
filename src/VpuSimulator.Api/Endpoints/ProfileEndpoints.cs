@@ -12,7 +12,7 @@ public static partial class ControlApiEndpoints
     // POST /api/v1/profiles/apply body {"profile", "app_id"?, "task"?}: đổi profile theo phạm vi (FR-SIM-9)
     // 200 {units_updated}; 400. W-10: chỉ đổi unit đang tồn tại
     private static IResult ApplyProfile(
-        IUnitRegistry units,
+        ProfileService profiles,
         ProfileCatalog catalog,
         ILoggerFactory loggerFactory,
         ApplyProfileRequest? body)
@@ -22,24 +22,24 @@ public static partial class ControlApiEndpoints
             return Results.BadRequest(new ErrorDto("Thiếu trường bắt buộc: profile."));
         }
 
-        if (catalog.Get(body.Profile) is not { } profile)
-        {
-            return Results.BadRequest(new ErrorDto(
-                $"Profile '{body.Profile}' không tồn tại. Hiện có: {string.Join(", ", catalog.Names())}."));
-        }
-
         if (body.Task is not null && body.AppId is null)
         {
             return Results.BadRequest(new ErrorDto("task cần đi kèm app_id."));
         }
 
-        var updated = units.ApplyProfile(profile, body.AppId, body.Task);
+        // Tra profile và áp dụng trong cùng một khoá của ProfileService, nên Delete/Update không chen vào giữa
+        var result = profiles.Apply(body.Profile, body.AppId, body.Task);
+        if (result.Outcome == ProfileOutcome.NotFound)
+        {
+            return Results.BadRequest(new ErrorDto(
+                $"Profile '{body.Profile}' không tồn tại. Hiện có: {string.Join(", ", catalog.Names())}."));
+        }
 
         loggerFactory.CreateLogger("ControlApi").LogInformation(
             "Control API: áp profile {Profile} cho {Units} unit (app_id={AppId}, task={Task})",
-            profile.Name, updated, body.AppId ?? "*", body.Task ?? "*");
+            result.Profile!.Name, result.UnitsUpdated, body.AppId ?? "*", body.Task ?? "*");
 
-        return Results.Ok(new ApplyProfileResultDto(updated));
+        return Results.Ok(new ApplyProfileResultDto(result.UnitsUpdated));
     }
 
     // POST /api/v1/profiles: tạo profile mới (contract 4.5). 201; 400; 409 trùng tên

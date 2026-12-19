@@ -58,6 +58,13 @@ public static class ConfigValidation
                 || bufferSize < 1 || bufferSize > MaxLogBufferSize))
             errors.Add($"Log:BufferSize = '{bufferText}': phải là số nguyên trong [1, {MaxLogBufferSize}].");
 
+        var maxBodyLogText = configuration["Log:MaxBodyLog"];
+        if (!string.IsNullOrWhiteSpace(maxBodyLogText)
+            && (!int.TryParse(maxBodyLogText, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var maxBodyLog)
+                || maxBodyLog < 0))
+            errors.Add($"Log:MaxBodyLog = '{maxBodyLogText}': phải là số nguyên ≥ 0.");
+
         // Không chỉ Api:Listen, mọi endpoint cấu hình (kể cả Kestrel:Endpoints) đều phải là loopback khi chưa có token
         if (string.IsNullOrEmpty(configuration["Api:Token"]))
         {
@@ -138,6 +145,8 @@ public static class ConfigValidation
                     {
                         if (profile.Interval < limits.MinProfileInterval)
                             errors.Add($"Profiles:{profile.Name}:Interval = {profile.Interval.TotalSeconds:0.######} s: nhỏ hơn Limits:MinProfileInterval = {limits.MinProfileInterval.TotalMilliseconds:0.###} ms.");
+                        if (profile.RampPeakRate() is { } peak && 1d / peak < limits.MinProfileInterval.TotalSeconds)
+                            errors.Add($"Profiles:{profile.Name}: ramp có tốc độ tối đa {peak:0.######} tick/s (mỗi {1000d / peak:0.######} ms một tick), nhỏ hơn Limits:MinProfileInterval = {limits.MinProfileInterval.TotalMilliseconds:0.###} ms.");
                     }
                 }
             }

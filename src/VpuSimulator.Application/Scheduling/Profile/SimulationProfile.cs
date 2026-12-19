@@ -43,6 +43,23 @@ public sealed record SimulationProfile
             errors.Add($"profile '{Name}': min_gap phải ≥ 0");
         }
 
+        // Trần để mọi khoảng chờ nằm trong phạm vi timer và đồng hồ xử lý được
+        var max = TickScheduleCalculator.MaxDelay;
+        if (Interval > max)
+        {
+            errors.Add($"profile '{Name}': interval phải ≤ {max.TotalDays:0} ngày");
+        }
+
+        if (JitterMax > max)
+        {
+            errors.Add($"profile '{Name}': jitter_max phải ≤ {max.TotalDays:0} ngày");
+        }
+
+        if (MinGap > max)
+        {
+            errors.Add($"profile '{Name}': min_gap phải ≤ {max.TotalDays:0} ngày");
+        }
+
         if (RampDuration is not null)
         {
             if (RampDuration <= TimeSpan.Zero)
@@ -50,13 +67,31 @@ public sealed record SimulationProfile
                 errors.Add($"profile '{Name}': ramp_duration phải > 0");
             }
 
-            if (RampFrom is null or <= 0 || RampTo is null or <= 0)
+            if (!IsPositiveFinite(RampFrom) || !IsPositiveFinite(RampTo))
             {
                 errors.Add($"profile '{Name}': ramp_from và ramp_to phải > 0 khi có ramp_duration");
             }
         }
 
         return errors;
+    }
+
+    // x > 0 và hữu hạn; NaN không > 0 nên cũng bị loại
+    private static bool IsPositiveFinite(double? value) => value is { } x && x > 0 && double.IsFinite(x);
+
+    /// <summary>
+    /// Tốc độ tick cao nhất của ramp (tick/giây) = max(ramp_from, ramp_to), vì tốc độ biến thiên tuyến tính giữa hai đầu.
+    /// null khi không có ramp (thiếu ramp_duration, ramp_from hoặc ramp_to) hoặc giá trị không dương/không hữu hạn.
+    /// </summary>
+    public double? RampPeakRate()
+    {
+        if (RampDuration is null || RampFrom is not { } start || RampTo is not { } end)
+        {
+            return null;
+        }
+
+        var peak = Math.Max(start, end);   // NaN thì Max trả NaN và bị IsFinite loại
+        return peak > 0 && double.IsFinite(peak) ? peak : null;
     }
 }
 

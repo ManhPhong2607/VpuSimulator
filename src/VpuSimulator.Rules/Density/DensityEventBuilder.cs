@@ -24,7 +24,8 @@ public sealed class DensityEventBuilder : IEventPayloadBuilder
         // Cửa sổ thời gian = reset_timer giây (0 nếu thiếu), lùi một độ trễ ngẫu nhiên 0–5 s.
         var resetTimerSec = DensityRuleCore.ReadResetTimerSeconds(rule.RawParams);
         var deltaMs = rng.Next(0, 5000);
-        var start = tick.Now.AddMilliseconds(-(resetTimerSec * 1000) - deltaMs);
+        // AddSeconds rồi AddMilliseconds: không nhân int * 1000 nên không tràn 32-bit khi reset_timer > 2_147_483
+        var start = tick.Now.AddSeconds(-resetTimerSec).AddMilliseconds(-deltaMs);
         var end = tick.Now.AddMilliseconds(-deltaMs);
 
         var ev = DensityRuleCore.ComputeAggregate(points, rule.RoiId, Guid.NewGuid().ToString(), start, end,
