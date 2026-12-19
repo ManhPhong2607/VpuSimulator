@@ -388,14 +388,23 @@ public sealed class UnitRunner : IAsyncDisposable
         }
     }
 
+    // Một lần chờ tối đa 1 ngày: Task.Delay ném lỗi khi khoảng chờ vượt ~49,7 ngày. Hạn xa hơn được chờ nhiều đoạn.
+    private static readonly TimeSpan MaxWaitChunk = TimeSpan.FromDays(1);
+
     private async Task<WaitResult> WaitAsync(DateTimeOffset? due, Task wakeTask, CancellationToken stop)
     {
         using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var delay = Timeout.InfiniteTimeSpan;
+        var truncated = false;
         if (due is not null)
         {
             var remaining = due.Value - _time.GetUtcNow();
             delay = remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+            if (delay > MaxWaitChunk)
+            {
+                delay = MaxWaitChunk;
+                truncated = true;
+            }
         }
 
         var delayTask = Task.Delay(delay, _time, delayCts.Token);
@@ -415,7 +424,9 @@ public sealed class UnitRunner : IAsyncDisposable
             return WaitResult.Stopped;
         }
 
-        return finished == wakeTask || due is null ? WaitResult.Woken : WaitResult.Due;
+        // Hết một đoạn chờ bị cắt ngắn thì CHƯA tới hạn: trả Woken để vòng ngoài đọc lại trạng thái và chờ đoạn kế.
+        // Trả Due ở đây sẽ phát sớm cả tuần.
+        return finished == wakeTask || due is null || truncated ? WaitResult.Woken : WaitResult.Due;
     }
 
     // ---------------------------------------------------------------- tính lịch (luôn gọi trong khoá)

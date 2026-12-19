@@ -9,6 +9,13 @@ public readonly record struct MinGapResult(DateTimeOffset Due, bool Deferred);
 /// </summary>
 public static class TickScheduleCalculator
 {
+    //trần của một khoảng chờ tick: 365 ngày. Giá trị lớn hơn bị kẹp về trần thay vì ném lỗi làm unit chết
+    public static readonly TimeSpan MaxDelay = TimeSpan.FromDays(365);
+
+    // TimeSpan.FromSeconds ném OverflowException với số quá lớn hoặc vô hạn, ArgumentException với NaN: kẹp trước khi đổi
+    private static TimeSpan SecondsCapped(double seconds) =>
+        double.IsNaN(seconds) || seconds >= MaxDelay.TotalSeconds ? MaxDelay : TimeSpan.FromSeconds(seconds);
+
     /// <summary>
     /// Khoảng chờ tới tick kế tiếp
     /// Density: reset_timer &gt; 0 thì phát đúng mỗi reset_timer giây, bỏ qua interval, jitter và ramp (FR-SIM-13); không rút số ngẫu nhiên
@@ -35,13 +42,13 @@ public static class TickScheduleCalculator
 
         if (resetTimerSeconds is > 0)
         {
-            return TimeSpan.FromSeconds(resetTimerSeconds.Value);
+            return SecondsCapped(resetTimerSeconds.Value);
         }
 
         // FR-SIM-10: ramp thay interval + jitter; không rút số ngẫu nhiên. Rate đã được Validate đảm bảo > 0
         if (sinceProfileStart is { } elapsed && RampRate(profile, elapsed) is { } rate)
         {
-            return TimeSpan.FromSeconds(1d / rate);
+            return SecondsCapped(1d / rate);
         }
 
         var spread = profile.JitterMax - profile.JitterMin;
@@ -51,7 +58,8 @@ public static class TickScheduleCalculator
             jitter += TimeSpan.FromTicks((long)(random.NextDouble() * spread.Ticks));
         }
 
-        return profile.Interval + jitter;
+        var total = profile.Interval + jitter;
+        return total > MaxDelay ? MaxDelay : total;
     }
 
     /// <summary>
