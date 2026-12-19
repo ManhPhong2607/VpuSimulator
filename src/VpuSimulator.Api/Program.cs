@@ -14,8 +14,11 @@ const string CheckConfigFlag = "--check-config";
 const string DryRunFlag = "--dry-run";   // NFR-USE-5: chạy không cần broker
 var checkConfigOnly = args.Contains(CheckConfigFlag);
 var dryRun = args.Contains(DryRunFlag);
-var builder = WebApplication.CreateBuilder(args.Where(a => a != CheckConfigFlag && a != DryRunFlag).ToArray());
-
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args.Where(a => a != CheckConfigFlag && a != DryRunFlag).ToArray(),
+    ContentRootPath = AppContext.BaseDirectory,
+});
 // Dry-run không cần broker, nên cũng không bắt người dùng khai báo Messaging:Brokers.
 // Chưa có target nào thì tạo target "default" giả để các kiểm tra cấu hình hiện có vẫn đúng.
 if (dryRun && !builder.Configuration.GetSection("Messaging:Brokers").GetChildren().Any())

@@ -18,4 +18,8 @@
     <ProjectReference Include="..\VpuSimulator.Rules\VpuSimulator.Rules.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="fixtures\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
